@@ -161,7 +161,7 @@
     "type": "function",
     "z": "tab1",
     "name": "Split telemetry",
-    "func": "const d = msg.payload;\nif (typeof d !== 'object' || d === null) return null;\nconst warn = (d.temp_ok === false) ? ' ⚠️ [Nước chưa đạt 88-94°C]' : ' ✅ [Nhiệt độ chuẩn]';\nreturn [\n  { payload: d.weight_g, topic: 'Khối lượng (g)' },\n  { payload: d.flow_rate_gps, topic: 'Lưu lượng (g/s)' },\n  { payload: (typeof d.water_temp_c === 'number') ? d.water_temp_c : 0 },\n  { payload: (d.state || 'IDLE') + ' | ' + (d.recipe || '') + ' | ' + (d.elapsed_s || 0) + 's' },\n  { payload: (d.message || '') + warn }\n];",
+    "func": "const d = msg.payload;\nif (typeof d !== 'object' || d === null) return null;\nconst warn = (d.temp_ok === false) ? ' ⚠️ [Nước chưa đạt 88-95°C]' : ' ✅ [Nhiệt độ chuẩn]';\nreturn [\n  { payload: d.weight_g, topic: 'Khối lượng (g)' },\n  { payload: d.flow_rate_gps, topic: 'Lưu lượng (g/s)' },\n  { payload: (typeof d.water_temp_c === 'number') ? d.water_temp_c : 0 },\n  { payload: (d.state || 'IDLE') + ' | ' + (d.recipe || '') + ' | ' + (d.elapsed_s || 0) + 's' },\n  { payload: (d.message || '') + warn }\n];",
     "outputs": 5,
     "noerr": 0,
     "initialize": "",
@@ -210,7 +210,7 @@
     "yAxisProperty": "payload",
     "yAxisPropertyType": "msg",
     "ymin": "0",
-    "ymax": "300",
+    "ymax": "130",
     "action": "append",
     "stackSeries": false,
     "pointShape": "circle",
@@ -257,7 +257,7 @@
     "yAxisProperty": "payload",
     "yAxisPropertyType": "msg",
     "ymin": "0",
-    "ymax": "6",
+    "ymax": "4",
     "action": "append",
     "stackSeries": false,
     "pointShape": "circle",
@@ -315,7 +315,7 @@
         "textType": "label"
       },
       {
-        "from": "95",
+        "from": "96",
         "color": "#f44336",
         "text": "Quá nóng",
         "textType": "label"
@@ -400,16 +400,16 @@
     "clearable": false,
     "options": [
       {
-        "value": "Classic_PourOver",
-        "label": "V60 Pour-Over (15g - 1:15)"
+        "value": "Phin_Sua_Da",
+        "label": "Phin Đậm / Sữa Đá (22g bột – 88g nước, 1:4)"
       },
       {
-        "value": "Vietnamese_Phin",
-        "label": "Phin Đậm Đà (20g - 1:10)"
+        "value": "Phin_Den_Da",
+        "label": "Phin Đen Đá (20g bột – 90g nước, 1:4.5)"
       },
       {
-        "value": "Night_Shift",
-        "label": "Ca Đêm Tỉnh Táo (18g - 1:12)"
+        "value": "Phin_Den_Nong",
+        "label": "Phin Đen Nóng Dịu (18g bột – 108g nước, 1:6)"
       }
     ],
     "payload": "",
@@ -475,7 +475,7 @@
     "type": "function",
     "z": "tab1",
     "name": "Build START_BREW",
-    "func": "const r = flow.get(\"selected_recipe\") || \"Classic_PourOver\";\nlet cmd = { action: \"START_BREW\", recipe_name: r, coffee_dose_g: 15.0, ratio: 15.0, bloom_water_g: 30.0, bloom_time_s: 35 };\nif (r === \"Vietnamese_Phin\") {\n  cmd = { action: \"START_BREW\", recipe_name: \"Vietnamese_Phin\", coffee_dose_g: 20.0, ratio: 10.0, bloom_water_g: 40.0, bloom_time_s: 35 };\n} else if (r === \"Night_Shift\") {\n  cmd = { action: \"START_BREW\", recipe_name: \"Night_Shift\", coffee_dose_g: 18.0, ratio: 12.0, bloom_water_g: 36.0, bloom_time_s: 40 };\n}\nreturn { payload: cmd };",
+    "func": "const r = flow.get(\"selected_recipe\") || \"Phin_Sua_Da\";\nlet cmd = {\n  action: \"START_BREW\",\n  recipe_name: \"Phin_Sua_Da\",\n  coffee_dose_g: 22.0,\n  ratio: 4.0,\n  bloom_water_g: 28.0,\n  bloom_time_s: 40,\n  drawdown_time_s: 240\n};\nif (r === \"Phin_Den_Da\") {\n  cmd = {\n    action: \"START_BREW\",\n    recipe_name: \"Phin_Den_Da\",\n    coffee_dose_g: 20.0,\n    ratio: 4.5,\n    bloom_water_g: 25.0,\n    bloom_time_s: 35,\n    drawdown_time_s: 240\n  };\n} else if (r === \"Phin_Den_Nong\") {\n  cmd = {\n    action: \"START_BREW\",\n    recipe_name: \"Phin_Den_Nong\",\n    coffee_dose_g: 18.0,\n    ratio: 6.0,\n    bloom_water_g: 25.0,\n    bloom_time_s: 40,\n    drawdown_time_s: 270\n  };\n}\nreturn { payload: cmd };",
     "outputs": 1,
     "noerr": 0,
     "initialize": "",

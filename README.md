@@ -18,26 +18,28 @@ Lấy cảm hứng từ các cân cà phê thông minh đắt đỏ (như Acaia 
 - Tự động điều chỉnh xung **PWM cho bơm nhu động/bơm mini** và góc quét của **động cơ Servo** để phân bổ nước đều trên bề mặt bột cà phê.
 - Đồng bộ toàn bộ **Đường cong chiết xuất (Extraction Curve)** lên **Node-RED Dashboard** qua giao thức **MQTT**, cho phép chọn công thức pha (Phin truyền thống / V60 Pour-Over) và kích hoạt pha từ điện thoại thông minh.
 
-### Bài toán vật lý
+### Bài toán vật lý & Kiến trúc bàn cân (Cách A – Phin nhôm nhỏ)
+- **Kiến trúc Cách A (đặt chung cả Ly + Phin nhôm nhỏ ~170 ml lên bàn cân Loadcell 1 kg):** tổng khối lượng tĩnh + nước chỉ khoảng ~380–450 g (nằm ngay dải chính xác nhất của Loadcell 1 kg). Trong lúc bơm chạy, Loadcell đo trực tiếp **khối lượng nước bơm vào phin** theo thời gian thực → điều khiển bơm vòng kín chính xác, không bao giờ tràn phin.
 - **Loadcell (strain gauge) + cầu Wheatstone:** lực làm thanh nhôm biến dạng → điện trở strain gauge thay đổi → cầu Wheatstone cho ra điện áp vi sai cỡ mV → **HX711** (ADC 24-bit, khuếch đại PGA 128) → ESP32-S3.
 - **Lưu lượng khối lượng:** $\dot m = \dfrac{m(t) - m(t-\Delta t)}{\Delta t}$ (g/s), tính trên cửa sổ trượt 6 mẫu (~1 s) sau bộ lọc EMA.
-- **Điều khiển vòng kín:** bộ điều khiển dạng gia số (velocity-form, tương đương khâu tích phân I) cập nhật duty PWM của bơm mỗi 200 ms theo $u_{k} = u_{k-1} + K_I\,(\dot m_{set} - \dot m_{k})$ với $K_I = 12$, để lưu lượng bám theo giá trị đặt $2.5\ \text{g/s}$; khi còn < 15 g thì giảm dần lưu lượng đặt để dừng chính xác tại khối lượng mục tiêu.
-- **Nhiệt độ:** DS18B20 giám sát nước trong khoảng $88^\circ\text{C} - 94^\circ\text{C}$.
+- **Điều khiển vòng kín:** bộ điều khiển dạng gia số (velocity-form, tương đương khâu tích phân I) cập nhật duty PWM của bơm nhu động 12V mỗi 200 ms theo $u_{k} = u_{k-1} + K_I\,(\dot m_{set} - \dot m_{k})$ với $K_I = 10$, giữ tốc độ rót êm ở $1.8\ \text{g/s}$ (không làm xô lệch nắp gài phin); khi còn < 10 g thì giảm tốc để dừng chính xác tại khối lượng mục tiêu (có giới hạn cứng $130\ \text{g}$ chống tràn phin nhỏ).
+- **Bảo toàn khối lượng ở giai đoạn nhỏ giọt (Stage 3):** khi bơm đã tắt, nước chỉ di chuyển nội bộ từ phin xuống ly trên cùng một bàn cân nên tổng khối lượng hệ không đổi ($\dot m \approx 0$). Vì vậy Stage 3 chuyển sang **đếm ngược thời gian nhỏ giọt** (`drawdown_time_s`, mặc định 240 s cho phin nhôm) rồi báo Buzzer khi hoàn tất.
+- **Nhiệt độ:** DS18B20 giám sát bình nước trong khoảng $88^\circ\text{C} - 95^\circ\text{C}$ (bù hao nhiệt ~2–4°C khi qua ống silicone và phin nhôm).
 
 ---
 
 ## 2. Nội dung chính & Tính năng hệ thống (Key Features)
 
-1. **Cân tự động & Trừ bì thông minh (Auto-Tare):** Tự động về 0g khi đặt cốc/phin lên bàn cân trước khi bắt đầu chu trình.
-2. **Chu trình pha 3 giai đoạn (3-Stage Brewing State Machine):**
-   - **Stage 1 – Pre-infusion (Ủ cà phê):** Bơm chính xác lượng nước ủ (ví dụ: 30g nước cho 15g cà phê), dừng bơm và đếm ngược 35 giây để thoát khí $CO_2$.
-   - **Stage 2 – Active Extraction (Chiết xuất kiểm soát lưu lượng):** Bơm phần nước còn lại đến đúng khối lượng mục tiêu (ví dụ: 225g) trong khi Servo quay đảo vòi rót theo góc xoắn ốc, duy trì tốc độ rót ổn định $2.0 - 3.0\text{ g/s}$.
-   - **Stage 3 – Drawdown & Alert (Róc nước & Báo hiệu):** Theo dõi tốc độ nhỏ giọt cuối chu trình; phát âm báo qua **Loa/Buzzer** và gửi thông báo lên Dashboard khi ly cà phê hoàn tất.
-3. **Giám sát nhiệt độ nước (Thermal Interlock):** Đọc nhiệt độ bình nước qua cảm biến **DS18B20**; cảnh báo trên Dashboard nếu nước chưa đạt ngưỡng chiết xuất tiêu chuẩn ($88^\circ\text{C} - 94^\circ\text{C}$).
-4. **Điều khiển & Giám sát qua MQTT + Node-RED Dashboard:**
-   - Chọn cấu hình pha (Profile: *Vietnamese Phin 1:10*, *Classic Pour-Over 1:15*, *Strong Night-Shift 1:12*).
-   - Đồ thị thời gian thực hiển thị song song **Tổng khối lượng (g)** và **Tốc độ rót (g/s)**.
-5. **An toàn:** dừng bơm khi 15 s không thấy khối lượng tăng (hết nước / lệch cốc), khi vượt khối lượng mục tiêu +20 g, hoặc khi bấm nút **STOP** / gửi lệnh `STOP`.
+1. **Cân tự động & Trừ bì thông minh (Auto-Tare):** Tự động về 0 g khi đặt cả ly + phin nhôm lên bàn cân trước khi bắt đầu chu trình.
+2. **Chu trình pha Phin 3 giai đoạn (3-Stage Brewing State Machine):**
+   - **Stage 1 – Pre-infusion (Ủ cà phê):** Bơm chính xác lượng nước ủ (ví dụ: 28 g nước cho 22 g bột cà phê), dừng bơm và đếm ngược 40 giây để thoát khí $CO_2$.
+   - **Stage 2 – Active Extraction (Rót nước chính kiểm soát lưu lượng):** Bơm phần nước còn lại đến đúng khối lượng mục tiêu (ví dụ: 88 g cho *Phin Đậm / Sữa Đá* tỷ lệ `1:4`) trong khi Servo quét biên độ hẹp (`35°–55°`) đều trên nắp gài phin, duy trì tốc độ rót êm $1.8\text{ g/s}$.
+   - **Stage 3 – Drawdown & Alert (Chờ nhỏ giọt & Báo hiệu):** Đếm ngược thời gian rút nước của phin và hiển thị trực tiếp lên Dashboard; phát âm báo qua **Loa/Buzzer** khi ly cà phê đã nhỏ giọt xong.
+3. **Giám sát nhiệt độ nước (Thermal Interlock):** Đọc nhiệt độ bình nước qua cảm biến **DS18B20**; cảnh báo trên Dashboard nếu nước nằm ngoài ngưỡng chiết xuất tiêu chuẩn ($88^\circ\text{C} - 95^\circ\text{C}$).
+4. **Điều khiển & Giám sát qua MQTT + Node-RED Dashboard 2.0:**
+   - Chọn cấu hình pha tối ưu cho Phin nhôm nhỏ: *Phin Đậm / Sữa Đá (`1:4`, 88 g nước)*, *Phin Đen Đá (`1:4.5`, 90 g nước)*, *Phin Đen Nóng Dịu (`1:6`, 108 g nước)*.
+   - Đồ thị thời gian thực hiển thị song song **Tổng khối lượng nước (g)** và **Tốc độ rót (g/s)**.
+5. **An toàn chống tràn phin:** dừng bơm khi 15 s không thấy khối lượng tăng (hết nước / lệch cốc), khi vượt mục tiêu +10 g hoặc vượt trần an toàn **130 g** của phin nhôm nhỏ, hoặc khi bấm nút **STOP** / gửi lệnh `STOP`.
 
 ---
 
@@ -108,12 +110,12 @@ stateDiagram-v2
 | **Vi điều khiển** | ESP32-S3 DevKitC-1 (Xtensa dual-core LX7 240MHz) | — | Xử lý thuật toán cân, State Machine và kết nối Wi-Fi/MQTT |
 | **Cảm biến trọng lượng** | Loadcell 1kg + Module HX711 | `GPIO 16` (DT), `GPIO 17` (SCK) | Đo khối lượng nước (độ phân giải 0.1g) và tính tốc độ chảy |
 | **Cảm biến nhiệt độ** | DS18B20 (Đầu dò chống nước) | `GPIO 4` (1-Wire, trở kéo 4.7kΩ) | Kiểm tra nhiệt độ nước trước và trong khi pha |
-| **Cơ cấu bơm** | Bơm nước mini DC + Module MOSFET | `GPIO 6` (PWM 1kHz) | Bơm nước định lượng theo chu trình ủ và chiết xuất |
-| **Cơ cấu đảo vòi** | Động cơ Servo MG90S | `GPIO 5` (PWM 50Hz) | Xoay vòi nước phân bổ đều lên bề mặt bột cà phê |
+| **Cơ cấu bơm** | Bơm nhu động 12V ống Silicone thực phẩm + MOSFET | `GPIO 6` (PWM 1kHz) | Chịu nước nóng 95°C, ngắt dòng tức thì chống nhỏ giọt dư |
+| **Cơ cấu đảo vòi** | Động cơ Servo MG90S | `GPIO 5` (PWM 50Hz) | Quét biên độ hẹp (`35°–55°`) đều mặt nắp gài phin nhôm ~6.5 cm |
 | **Âm thanh & Đèn** | Buzzer + LED trạng thái | `GPIO 7` (Buzzer), `GPIO 15` (LED) | Phát âm báo khi hoàn tất giai đoạn ủ và khi pha xong |
 | **Nút nhấn vật lý** | 2 nút nhấn (nối GND, `INPUT_PULLUP`) | `GPIO 1` (Tare), `GPIO 2` (Stop) | Trừ bì thủ công / dừng khẩn cấp |
 | **Hiển thị tại chỗ** | Màn hình TFT 128x128 / OLED | `GPIO 8` (SDA), `GPIO 9` (SCL) | Hiển thị khối lượng, thời gian và trạng thái ngay trên máy *(mở rộng I2C/SPI)* |
-| **Khung cơ khí** | Vỏ & Giá đỡ in 3D (PLA/PETG) | — | Cách nhiệt bàn cân Loadcell và cố định trục vòi Servo |
+| **Khung cơ khí** | Khung bàn cân (Cách A) & giá đỡ in 3D **PETG** | — | Đặt chung Ly + Phin lên Loadcell 1kg, kẹp ngoài ống silicone, có khe cách nhiệt 5 mm |
 
 ![Wiring diagram](assets/wiring_diagram.svg)
 
@@ -134,11 +136,11 @@ stateDiagram-v2
   ```json
   {
     "state": "POURING",
-    "weight_g": 112.4,
-    "target_g": 225.0,
-    "flow_rate_gps": 2.4,
+    "weight_g": 64.2,
+    "target_g": 88.0,
+    "flow_rate_gps": 1.8,
     "water_temp_c": 91.5,
-    "elapsed_s": 58,
+    "elapsed_s": 62,
     "servo_angle": 45
   }
   ```
@@ -148,11 +150,12 @@ stateDiagram-v2
   ```json
   {
     "action": "START_BREW",
-    "recipe_name": "Phin_Dam_Da",
-    "coffee_dose_g": 20.0,
-    "ratio": 10,
-    "bloom_water_g": 40.0,
-    "bloom_time_s": 35
+    "recipe_name": "Phin_Sua_Da",
+    "coffee_dose_g": 22.0,
+    "ratio": 4.0,
+    "bloom_water_g": 28.0,
+    "bloom_time_s": 40,
+    "drawdown_time_s": 240
   }
   ```
   Các `action` khác: `STOP`, `TARE`.

@@ -43,32 +43,31 @@
 #ifndef SIMULATION_MODE
 #define SIMULATION_MODE 0
 #endif
-#define SIM_MAX_FLOW_GPS   5.0f   // lưu lượng bơm mô phỏng khi duty = 255
+#define SIM_MAX_FLOW_GPS   3.5f   // lưu lượng bơm nhu động mini 12V khi duty = 255
 #define SIM_DEAD_DUTY      40     // dưới mức duty này bơm chưa đẩy được nước
 #define SIM_PUMP_TAU_S     0.4f   // hằng số thời gian quán tính của bơm + ống
-#define SIM_NOISE_G        0.3f   // nhiễu do giọt nước rơi (±g)
+#define SIM_NOISE_G        0.25f  // nhiễu do giọt nước rơi (±g)
 
-// ---- Điều khiển bơm ----
-#define TARGET_FLOW_GPS  2.5f    // tốc độ rót mong muốn (g/s)
-#define FLOW_KI          12.0f   // hệ số bộ điều khiển dạng gia số: duty += K * sai số (duty / (g/s) mỗi chu kỳ 200 ms)
-#define PUMP_DUTY_START  150
+// ---- Điều khiển bơm (tối ưu cho Phin nhôm nhỏ ~170 ml + bơm nhu động 12V) ----
+#define TARGET_FLOW_GPS  1.8f    // tốc độ rót êm (g/s), không làm xô lệch nắp gài phin
+#define FLOW_KI          10.0f   // hệ số bộ điều khiển dạng gia số: duty += K * sai số (duty / (g/s) mỗi chu kỳ 200 ms)
+#define PUMP_DUTY_START  145
 #define PUMP_DUTY_MIN    70
 #define PUMP_DUTY_MAX    255
-#define SLOWDOWN_ZONE_G  15.0f   // còn lại < 15g thì giảm tốc
-#define STOP_OFFSET_G    1.0f    // dừng sớm để bù lượng nước còn trong ống
+#define SLOWDOWN_ZONE_G  10.0f   // còn lại < 10g thì giảm tốc
+#define STOP_OFFSET_G    0.5f    // bơm nhu động ngắt dòng tức thì, chỉ cần bù 0.5g
+#define MAX_SAFE_WATER_G 130.0f  // giới hạn an toàn chống tràn phin nhôm cỡ nhỏ
 #define NO_FLOW_TIMEOUT_MS 15000 // bơm chạy 15s mà khối lượng không tăng -> lỗi (hết nước/không có cốc)
-#define DRAWDOWN_TIMEOUT_MS 120000
-#define DRAWDOWN_STABLE_MS  3000
-#define DRAWDOWN_FLOW_GPS   0.15f
+#define DRAWDOWN_DEFAULT_S 240   // Cách A (Ly + Phin đặt chung trên cân): đếm ngược thời gian nhỏ giọt mặc định (4 phút)
 
-// ---- Servo đảo vòi ----
-#define SERVO_MIN_DEG 20
-#define SERVO_MAX_DEG 70
-#define SERVO_STEP_MS 60
+// ---- Servo đảo vòi (biên độ hẹp cho miệng phin nhôm ~6.5 cm) ----
+#define SERVO_MIN_DEG 35
+#define SERVO_MAX_DEG 55
+#define SERVO_STEP_MS 80
 
-// ---- Nhiệt độ nước ----
+// ---- Nhiệt độ nước (bù hao nhiệt 2-4°C qua ống silicone & phin nhôm) ----
 #define TEMP_MIN_C 88.0f
-#define TEMP_MAX_C 94.0f
+#define TEMP_MAX_C 95.0f
 
 // ---------------- src/main.cpp ----------------
 /*
@@ -93,11 +92,12 @@ enum State { ST_IDLE, ST_TARING, ST_BLOOM_POUR, ST_BLOOM_REST, ST_POURING, ST_DR
 static const char* STATE_NAMES[] = {"IDLE", "TARING", "BLOOM_POUR", "BLOOM_REST", "POURING", "DRAWDOWN", "DONE", "ERROR"};
 
 struct Recipe {
-  String name = "Classic_PourOver";
-  float doseG = 15.0f;
-  float ratio = 15.0f;
-  float bloomG = 30.0f;
-  uint32_t bloomS = 35;
+  String name = "Phin_Sua_Da";
+  float doseG = 22.0f;
+  float ratio = 4.0f;
+  float bloomG = 28.0f;
+  uint32_t bloomS = 40;
+  uint32_t drawdownS = DRAWDOWN_DEFAULT_S;
   float targetG() const { return doseG * ratio; }
 } recipe;
 
@@ -124,7 +124,6 @@ int servoDir = 1;
 uint32_t brewStartMs = 0, stateStartMs = 0;
 uint32_t lastProgressMs = 0;
 float lastProgressG = 0;
-uint32_t stableSinceMs = 0;
 
 // Bộ đệm vòng để tính lưu lượng = (m(t) - m(t-Δt)) / Δt
 float histW[FLOW_WINDOW];
@@ -326,37 +325,57 @@ void runStateMachine() {
       }
       break;
 
-    case ST_BLOOM_REST:
-      if (millis() - stateStartMs >= recipe.bloomS * 1000UL) {
+    case ST_BLOOM_REST: {
+#if SIMULATION_MODE
+      uint32_t bloomMs = min(recipe.bloomS, (uint32_t)10) * 1000UL;
+#else
+      uint32_t bloomMs = recipe.bloomS * 1000UL;
+#endif
+      uint32_t elapsed = millis() - stateStartMs;
+      if (elapsed >= bloomMs) {
         beep(1);
         setPump(PUMP_DUTY_START);
-        setState(ST_POURING, "Stage 2: Active extraction");
+        setState(ST_POURING, "Stage 2: Rot nuoc chinh");
+      } else {
+        uint32_t remS = (bloomMs - elapsed + 999) / 1000;
+        lastMessage = "Stage 1: U ca phe (con " + String(remS) + "s)";
       }
       break;
+    }
 
     case ST_POURING:
       controlPump(target - weightG);
       if (checkNoFlow()) { setPump(0); setState(ST_ERROR, "Loi: khong co dong chay"); beep(5); break; }
-      if (weightG > target + 20.0f) { setPump(0); setState(ST_ERROR, "Loi: qua khoi luong muc tieu"); beep(5); break; }
+      if (weightG > target + 10.0f || weightG > MAX_SAFE_WATER_G) {
+        setPump(0);
+        setState(ST_ERROR, "Loi: qua muc nuoc an toan (chong tran phin)");
+        beep(5);
+        break;
+      }
       if (weightG >= target - STOP_OFFSET_G) {
         setPump(0);
-        stableSinceMs = 0;
-        setState(ST_DRAWDOWN, "Stage 3: Drawdown");
+        setState(ST_DRAWDOWN, "Stage 3: Cho ca phe nho giot");
       }
       break;
 
-    case ST_DRAWDOWN:
-      if (fabsf(flowGps) < DRAWDOWN_FLOW_GPS) {
-        if (stableSinceMs == 0) stableSinceMs = millis();
-      } else {
-        stableSinceMs = 0;
-      }
-      if ((stableSinceMs && millis() - stableSinceMs > DRAWDOWN_STABLE_MS) ||
-          millis() - stateStartMs > DRAWDOWN_TIMEOUT_MS) {
+    case ST_DRAWDOWN: {
+      // Cách A (Ly + Phin đặt chung trên bàn cân): theo định luật bảo toàn khối lượng,
+      // nước chảy từ phin xuống ly không làm đổi tổng khối lượng hệ -> đếm ngược thời gian nhỏ giọt.
+#if SIMULATION_MODE
+      uint32_t drawdownMs = min(recipe.drawdownS, (uint32_t)10) * 1000UL;
+#else
+      uint32_t drawdownMs = recipe.drawdownS * 1000UL;
+#endif
+      uint32_t elapsed = millis() - stateStartMs;
+      if (elapsed >= drawdownMs) {
         beep(3);
-        setState(ST_DONE, "Hoan tat! Ly ca phe da san sang");
+        setState(ST_DONE, "Hoan tat! Ly ca phe phin da san sang");
+      } else {
+        uint32_t remS = (drawdownMs - elapsed + 999) / 1000;
+        lastMessage = "Stage 3: Nho giot (con " + String(remS) + "s)";
       }
       break;
+    }
   }
   sweepServo(state == ST_BLOOM_POUR || state == ST_POURING);
 }
@@ -369,13 +388,15 @@ void onMqtt(char* topic, byte* payload, unsigned int len) {
   Serial.printf("[MQTT] action=%s\n", action.c_str());
 
   if (action == "START_BREW") {
-    recipe.name   = doc["recipe_name"] | "Custom";
-    recipe.doseG  = doc["coffee_dose_g"] | 15.0f;
-    recipe.ratio  = doc["ratio"] | 15.0f;
-    recipe.bloomG = doc["bloom_water_g"] | (recipe.doseG * 2.0f);
-    recipe.bloomS = doc["bloom_time_s"] | 35;
-    if (recipe.doseG <= 0 || recipe.ratio <= 0 || recipe.bloomG >= recipe.targetG()) {
-      lastMessage = "Cong thuc khong hop le";
+    recipe.name      = doc["recipe_name"] | "Phin_Custom";
+    recipe.doseG     = doc["coffee_dose_g"] | 22.0f;
+    recipe.ratio     = doc["ratio"] | 4.0f;
+    recipe.bloomG    = doc["bloom_water_g"] | 28.0f;
+    recipe.bloomS    = doc["bloom_time_s"] | 40;
+    recipe.drawdownS = doc["drawdown_time_s"] | DRAWDOWN_DEFAULT_S;
+    if (recipe.doseG <= 0 || recipe.ratio <= 0 || recipe.bloomG >= recipe.targetG() ||
+        recipe.targetG() > MAX_SAFE_WATER_G) {
+      lastMessage = "Cong thuc khong hop le (vuot muc an toan 130g cua phin nho)";
       return;
     }
     startBrew();
