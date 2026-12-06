@@ -1,6 +1,6 @@
 /*
- * PHY3640 - IoT Gravimetric Coffee Brewer (ESP32-S3)
- * ESP32-S3 + HX711 loadcell + DS18B20 + bơm PWM + servo + buzzer, giao tiếp MQTT.
+ * PHY3640 - IoT Gravimetric Coffee Brewer (Waveshare ESP32-C3-Zero)
+ * ESP32-C3-Zero + HX711 loadcell + DS18B20 + bơm nhu động 3-5V (IRF540N) + servo + buzzer, MQTT.
  *
  * Điều khiển vòng kín theo khối lượng:
  *   IDLE -> TARING -> BLOOM_POUR -> BLOOM_REST -> POURING -> DRAWDOWN -> DONE
@@ -88,7 +88,7 @@ void updateBeep() {
 
 void setPump(int duty) {
   pumpDuty = constrain(duty, 0, PUMP_DUTY_MAX);
-  pumpPwm.write(pumpDuty);
+  pumpPwm.write(PUMP_PWM_INVERT ? (PUMP_DUTY_MAX - pumpDuty) : pumpDuty);
   digitalWrite(PIN_LED, pumpDuty > 0 ? HIGH : LOW);
 }
 
@@ -345,6 +345,10 @@ void beginWifi() {
     WiFi.begin(WIFI_SSID, WIFI_PASS, 6);
   } else {
     WiFi.begin(WIFI_SSID, WIFI_PASS);
+#if defined(CONFIG_IDF_TARGET_ESP32C3) && !SIMULATION_MODE
+    // Anten gốm trên ESP32-C3-Zero bắt Wi-Fi ổn định hơn ở công suất phát 8.5 dBm (tránh sụt nguồn)
+    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+#endif
   }
 }
 
@@ -492,7 +496,7 @@ void setup() {
   mqtt.setBufferSize(512);
 
   beep(2);
-  Serial.println("\nPHY3640 IoT Gravimetric Coffee Brewer (ESP32-S3) - ready");
+  Serial.println("\nPHY3640 IoT Gravimetric Coffee Brewer (ESP32-C3-Zero) - ready");
   Serial.println("-> Bam START tren Node-RED Dashboard (hoac go START vao Serial Monitor) de pha!");
 }
 
