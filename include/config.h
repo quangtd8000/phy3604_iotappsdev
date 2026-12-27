@@ -64,6 +64,8 @@
 // Đã hiệu chuẩn trên loadcell 5kg thật với vật chuẩn 205.3g (delta ~77408). Muốn chỉnh lại: gõ CAL <gam> qua
 // Serial, hệ số mới lưu trong flash và được ưu tiên hơn số này.
 #define HX711_CAL_FACTOR 377.05f
+#define CAL_MIN_G        20.0f   // vật chuẩn nhẹ hơn thì sai số quá lớn
+#define CAL_MAX_G        5000.0f
 #define TARE_SAMPLES     10      // số mẫu trung bình khi trừ bì (~1s ở 10 SPS)
 #define TARE_TIMEOUT_MS  3000
 #define SCALE_TIMEOUT_MS 1000    // HX711 im lặng quá thời gian này -> coi như mất cân, ngắt bơm

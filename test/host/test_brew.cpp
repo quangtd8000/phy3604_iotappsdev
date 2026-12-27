@@ -80,6 +80,7 @@ void tests() {
   printf("START khi đang pha không đổi công thức\n");
   reset(); mqttCmd(START88); runUntil(ST_POURING, 120000);
   mqttCmd(START108); CHECK(state == ST_POURING); CHECK(fabsf(recipe.targetG() - 88) < 0.01f);
+  mqttCmd(R"({"action":"CALIBRATE","known_g":200})"); mqttCmd(R"({"action":"CAL_RESET"})"); CHECK(calSeq == 0);
   serial("TARE"); serial("CAL 200"); serial("PUMP 5"); CHECK(weightG > 20); CHECK(state == ST_POURING);
   mqttCmd(R"({"action":"TARE"})"); CHECK(weightG > 20);
 
@@ -110,6 +111,16 @@ void tests() {
   calFactor = 300; extraG += 205.3f; run(5000); serial("CAL 205.3"); CHECK(fabsf(calFactor - 377.05f) < 2); CHECK(prefs.kv.count("cal"));
   float good = calFactor; serial("CAL"); serial("CAL 5"); CHECK(calFactor == good);
   serial("CAL RESET"); CHECK(calFactor == HX711_CAL_FACTOR);
+  // Chỉnh cân từ Dashboard
+  extraG = 350; run(4000); mqttCmd(R"({"action":"TARE"})"); run(3000); calFactor = 300; extraG += 200; uint32_t seq = calSeq;
+  mqttCmd(R"({"action":"CALIBRATE","known_g":200})"); CHECK(calSeq == seq + 1); CHECK(calFactor == 300);  // vừa đặt vật, số chưa đứng yên
+  run(5000); mqttCmd(R"({"action":"CALIBRATE","known_g":200})"); CHECK(fabsf(calFactor - 377.05f) < 2); CHECK(fabsf(weightG - 200) < 1);
+  good = calFactor;
+  for (const char* bad : {R"({"action":"CALIBRATE"})", R"({"action":"CALIBRATE","known_g":-200})", R"({"action":"CALIBRATE","known_g":2000})", R"({"action":"CALIBRATE","known_g":"abc"})"}) {
+    mqttCmd(bad); CHECK(calFactor == good);
+  }
+  run(3000); mqttCmd(R"({"action":"CAL_RESET"})"); CHECK(calFactor == HX711_CAL_FACTOR); CHECK(!prefs.kv.count("cal")); CHECK(fabsf(weightG - 200) < 2);
+  publishTelemetry(); mqttOnline = true; run(300); TelemetryMsg tm; CHECK(xQueueReceive(telemetryQueue, &tm, 0)); CHECK(tm.json[strlen(tm.json) - 1] == '}'); mqttOnline = false;
   serial("PUMP 2"); CHECK(pumpPin()); run(1500); CHECK(pumpPin()); run(700); CHECK(!pumpPin());
   serial("PUMP 99"); run(9000); CHECK(pumpPin()); run(1200); CHECK(!pumpPin());
   serial("PUMP 5"); press(PIN_BTN_STOP); CHECK(!pumpPin());

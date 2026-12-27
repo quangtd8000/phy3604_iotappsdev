@@ -152,7 +152,7 @@ stateDiagram-v2
     "scale_ok": true
   }
   ```
-  *(Firmware gửi thêm các trường `recipe`, `temp_ok`, `message`; khi mất cảm biến nhiệt độ thì không có `water_temp_c` và `temp_ok`.)*
+  *(Firmware gửi thêm các trường `recipe`, `temp_ok`, `cal_factor`, `cal_seq`, `message`; khi mất cảm biến nhiệt độ thì không có `water_temp_c` và `temp_ok`.)*
 - **Topic Subscribe (Node-RED gửi lệnh cấu hình và điều khiển xuống ESP32-C3-Zero):**
   - Topic: `phy3640/quang/coffee/command`
   ```json
@@ -166,7 +166,7 @@ stateDiagram-v2
     "drawdown_time_s": 240
   }
   ```
-  Các `action` khác: `STOP`, `TARE`.
+  Các `action` khác: `STOP`, `TARE`, `CALIBRATE` (kèm `known_g`, số gam của vật chuẩn), `CAL_RESET`.
 - **Topic trạng thái thiết bị:** `phy3640/quang/coffee/status` (`online` / `offline` – Last Will, retained).
 
 ---
@@ -220,7 +220,10 @@ Mở `pio device monitor` (115200 baud), gõ `HELP`. Các lệnh:
 
 ### Hiệu chuẩn Loadcell (5 kg)
 Hệ số mặc định `377.05` đo trên loadcell thật với vật chuẩn 205,3 g. Nếu cần chỉnh lại:
-1. Để bàn cân trống, gõ `TARE` qua Serial.
+**Trên Dashboard:** để cân trống → bấm TARE → đặt vật chuẩn (nên **200–500 g**), chờ số đứng yên → nhập số gam ở nhóm *Chỉnh cân* → bấm **LƯU HIỆU CHUẨN**. Kết quả vô lý (lệch quá 2 lần so với mặc định) bị từ chối.
+
+**Qua Serial:**
+1. Để bàn cân trống, gõ `TARE`.
 2. Đặt vật đã biết khối lượng (nên **200 g – 500 g**), chờ 3 giây, gõ `CAL <gam>`, ví dụ `CAL 205.3`. Hệ số mới lưu trong flash, không cần nạp lại firmware.
 3. Kiểm tra lại với nhiều khối lượng khác nhau và tinh chỉnh `EMA_ALPHA` / `FLOW_WINDOW` nếu đồ thị lưu lượng bị nhiễu.
 

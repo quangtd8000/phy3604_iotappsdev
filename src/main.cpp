@@ -37,13 +37,14 @@ struct Recipe {
 Recipe recipe;
 
 // Lệnh từ MQTT (netTask) gửi sang loop() qua queue
-enum CmdType { CMD_START, CMD_STOP, CMD_TARE };
+enum CmdType { CMD_START, CMD_STOP, CMD_TARE, CMD_CAL, CMD_CAL_RESET };
 struct Command {
   CmdType type;
   Recipe recipe;
+  float knownG = 0;  // chỉ dùng cho CMD_CAL
 };
 struct TelemetryMsg {
-  char json[448];
+  char json[512];
 };
 QueueHandle_t cmdQueue = nullptr;
 QueueHandle_t telemetryQueue = nullptr;  // chỉ giữ bản tin mới nhất
@@ -75,6 +76,7 @@ uint32_t pumpTestUntilMs = 0;  // != 0 khi đang chạy lệnh PUMP để test
 
 // Cân: trừ bì không chặn, trung bình TARE_SAMPLES mẫu
 float calFactor = HX711_CAL_FACTOR;
+uint32_t calSeq = 0;  // tăng sau mỗi lần chỉnh cân để Dashboard biết có kết quả mới
 long scaleOffset = 0, lastRaw = 0;
 int tareLeft = 0;
 long tareSum = 0;
@@ -437,6 +439,11 @@ void onMqtt(char* topic, byte* payload, unsigned int len) {
     xQueueReset(cmdQueue);  // STOP huỷ mọi lệnh còn chờ
   } else if (strcmp(action, "TARE") == 0) {
     cmd.type = CMD_TARE;
+  } else if (strcmp(action, "CALIBRATE") == 0) {
+    cmd.type = CMD_CAL;
+    cmd.knownG = doc["known_g"] | 0.0f;
+  } else if (strcmp(action, "CAL_RESET") == 0) {
+    cmd.type = CMD_CAL_RESET;
   } else {
     return;
   }
@@ -511,6 +518,49 @@ void netTask(void*) {
   }
 }
 
+// ===================== Hiệu chuẩn cân (Serial và Dashboard dùng chung) =====================
+void calResult(const String& msg) {
+  calSeq++;
+  lastMessage = msg;
+  Serial.printf("[CAL] %s\n", msg.c_str());
+}
+
+// Tính hệ số từ vật chuẩn đang đặt trên cân (đã TARE khi cân trống) và lưu vào flash
+void calibrate(float knownG) {
+#if SIMULATION_MODE
+  calResult("Chinh can: khong dung trong che do mo phong");
+#else
+  if (!scaleOk() || tareLeft > 0) { calResult("Chinh can: can chua san sang"); return; }
+  if (!(knownG >= CAL_MIN_G && knownG <= CAL_MAX_G)) { calResult("Chinh can: vat chuan phai tu 20 den 5000 g"); return; }
+  if (fabsf(flowGps) > 0.5f) { calResult("Chinh can: so can chua dung yen, cho vai giay roi thu lai"); return; }
+  // weightG đã qua bộ lọc nên ít nhiễu hơn một mẫu thô
+  float factor = weightG * calFactor / knownG;
+  if (!(factor > HX711_CAL_FACTOR * 0.5f && factor < HX711_CAL_FACTOR * 2.0f)) {
+    calResult("Chinh can: ket qua vo ly, kiem tra TARE va so gam da nhap");
+    return;
+  }
+  calFactor = factor;
+  prefs.putFloat("cal", calFactor);
+  weightEma = weightG = knownG;
+  peakG = knownG;
+  resetFlowHistory();
+  char msg[64];
+  snprintf(msg, sizeof(msg), "Chinh can: da luu he so %.2f", calFactor);
+  calResult(msg);
+#endif
+}
+
+void resetCalibration() {
+  prefs.remove("cal");
+  weightEma = weightG = weightG * calFactor / HX711_CAL_FACTOR;
+  peakG = weightG;
+  resetFlowHistory();
+  calFactor = HX711_CAL_FACTOR;
+  char msg[64];
+  snprintf(msg, sizeof(msg), "Chinh can: ve he so mac dinh %.2f", calFactor);
+  calResult(msg);
+}
+
 // ===================== Lệnh & telemetry (chạy trong loop) =====================
 void handleCommands() {
   Command cmd;
@@ -522,6 +572,10 @@ void handleCommands() {
     } else if (cmd.type == CMD_TARE && !isBrewing()) {
       tareScale();
       lastMessage = "Tare";
+    } else if (cmd.type == CMD_CAL && !isBrewing()) {
+      calibrate(cmd.knownG);
+    } else if (cmd.type == CMD_CAL_RESET && !isBrewing()) {
+      resetCalibration();
     }
   }
 }
@@ -554,6 +608,8 @@ void publishTelemetry() {
   doc["elapsed_s"] = running ? (millis() - brewStartMs) / 1000 : 0;
   doc["servo_angle"] = servoAngle;
   doc["scale_ok"] = scaleOk();
+  doc["cal_factor"] = roundf(calFactor * 100) / 100;
+  doc["cal_seq"] = calSeq;
   doc["pump_on"] = pumpOn;
   doc["message"] = lastMessage;
 
@@ -604,25 +660,6 @@ void printStatus() {
   Serial.printf("  WiFi: %s | MQTT: %s\n", WiFi.status() == WL_CONNECTED ? "OK" : "chua ket noi", mqttOnline ? "OK" : "chua ket noi");
 }
 
-// CAL <gam>: tính hệ số từ vật chuẩn đang đặt trên cân (đã TARE khi cân trống) và lưu vào flash
-void calibrate(float knownG) {
-#if SIMULATION_MODE
-  Serial.println("[CAL] Khong dung trong che do mo phong");
-#else
-  if (!scaleOk() || tareLeft > 0) { Serial.println("[CAL] Can chua san sang"); return; }
-  if (!(knownG >= 20.0f && knownG <= 5000.0f)) { Serial.println("[CAL] Dung: CAL <gam>, tu 20 den 5000. Vi du: CAL 200"); return; }
-  // weightG đã qua bộ lọc nên ít nhiễu hơn một mẫu thô
-  float factor = weightG * calFactor / knownG;
-  if (fabsf(factor) < 10.0f) { Serial.println("[CAL] Can khong thay doi khi dat vat, kiem tra day loadcell"); return; }
-  calFactor = factor;
-  prefs.putFloat("cal", calFactor);
-  weightEma = weightG = knownG;
-  peakG = knownG;
-  resetFlowHistory();
-  Serial.printf("[CAL] He so moi = %.4f, da luu vao flash\n", calFactor);
-#endif
-}
-
 void printHelp() {
   Serial.println("[HELP] STATUS | START | STOP | TARE");
   Serial.println("  CAL <gam>          hieu chuan can bang vat chuan (TARE truoc)");
@@ -650,9 +687,7 @@ void runSerialCommand(char* line) {
     Serial.println("[SERIAL] Tare");
   } else if (strcmp(cmd, "CAL") == 0) {
     if (a1 && strcmp(a1, "RESET") == 0) {
-      prefs.remove("cal");
-      calFactor = HX711_CAL_FACTOR;
-      Serial.printf("[CAL] Ve he so mac dinh %.4f\n", calFactor);
+      resetCalibration();
     } else {
       calibrate(a1 ? atof(a1) : 0);
     }

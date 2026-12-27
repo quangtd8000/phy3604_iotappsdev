@@ -137,6 +137,20 @@
     "groupType": "default"
   },
   {
+    "id": "ui_grp_coffee_cal",
+    "type": "ui-group",
+    "name": "Chỉnh cân",
+    "page": "ui_page_coffee",
+    "width": 12,
+    "height": 1,
+    "order": 4,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
     "id": "mqttIn",
     "type": "mqtt in",
     "z": "tab1",
@@ -162,8 +176,8 @@
     "type": "function",
     "z": "tab1",
     "name": "Split telemetry",
-    "func": "const d = msg.payload;\nif (typeof d !== 'object' || d === null) return null;\nconst NAMES = {\n  IDLE: 'Sẵn sàng', TARING: 'Đang trừ bì', BLOOM_POUR: 'Bơm nước ủ', BLOOM_REST: 'Đang ủ cà phê',\n  POURING: 'Rót nước chính', DRAWDOWN: 'Chờ nhỏ giọt', DONE: 'Hoàn tất', ERROR: 'LỖI'\n};\nconst RECIPES = { Phin_Sua_Da: 'Phin Sữa Đá', Phin_Den_Da: 'Phin Đen Đá', Phin_Den_Nong: 'Phin Đen Nóng' };\nconst state = d.state || 'IDLE';\nconst prev = context.get('state');\ncontext.set('state', state);\nconst brewing = !['IDLE', 'DONE', 'ERROR'].includes(state);\n\n// Biểu đồ chỉ vẽ trong lúc pha, mẻ mới thì xoá mẻ cũ\nlet w = null, f = null;\nif (brewing) {\n  w = [{ payload: d.weight_g, topic: 'Khối lượng (g)' }];\n  f = [{ payload: d.flow_rate_gps, topic: 'Lưu lượng (g/s)' }];\n  if (state === 'TARING' && prev !== 'TARING') {\n    w.unshift({ payload: [] });\n    f.unshift({ payload: [] });\n  }\n}\n\nconst hasTemp = typeof d.water_temp_c === 'number';\nconst temp = !hasTemp ? '❌ Không có dữ liệu cảm biến'\n  : d.temp_ok === true ? '✅ Chuẩn (88-95°C)'\n  : '⚠️ ' + d.water_temp_c + '°C, ngoài khoảng 88-95°C';\n\nlet stage = NAMES[state] || state;\nif (brewing) stage += ' | ' + (RECIPES[d.recipe] || d.recipe || '') + ' | ' + (d.elapsed_s || 0) + 's';\nif (d.pump_on) stage += ' 💧';\n\nconst weight = d.scale_ok === false ? '❌ Cân không phản hồi'\n  : Number(d.weight_g).toFixed(1) + ' g' + (brewing ? ' / ' + d.target_g + ' g' : '');\n\n// Máy không có còi nên báo pha xong và lỗi bằng thông báo trên màn hình\nlet note = null;\nif (prev && prev !== state) {\n  if (state === 'DONE') note = { payload: '☕ Cà phê đã sẵn sàng!' };\n  if (state === 'ERROR') note = { payload: '❌ ' + (d.message || 'Máy báo lỗi') };\n}\n\nreturn [\n  w, f,\n  { payload: hasTemp ? d.water_temp_c : 0 },\n  { payload: stage },\n  { payload: d.message || '' },\n  { payload: temp },\n  { payload: weight },\n  note,\n  { payload: brewing ? 'brewing' : 'ready' }\n];",
-    "outputs": 9,
+    "func": "const d = msg.payload;\nif (typeof d !== 'object' || d === null) return null;\nconst NAMES = {\n  IDLE: 'Sẵn sàng', TARING: 'Đang trừ bì', BLOOM_POUR: 'Bơm nước ủ', BLOOM_REST: 'Đang ủ cà phê',\n  POURING: 'Rót nước chính', DRAWDOWN: 'Chờ nhỏ giọt', DONE: 'Hoàn tất', ERROR: 'LỖI'\n};\nconst RECIPES = { Phin_Sua_Da: 'Phin Sữa Đá', Phin_Den_Da: 'Phin Đen Đá', Phin_Den_Nong: 'Phin Đen Nóng' };\nconst state = d.state || 'IDLE';\nconst prev = context.get('state');\ncontext.set('state', state);\nconst brewing = !['IDLE', 'DONE', 'ERROR'].includes(state);\n\n// Biểu đồ chỉ vẽ trong lúc pha, mẻ mới thì xoá mẻ cũ\nlet w = null, f = null;\nif (brewing) {\n  w = [{ payload: d.weight_g, topic: 'Khối lượng (g)' }];\n  f = [{ payload: d.flow_rate_gps, topic: 'Lưu lượng (g/s)' }];\n  if (state === 'TARING' && prev !== 'TARING') {\n    w.unshift({ payload: [] });\n    f.unshift({ payload: [] });\n  }\n}\n\nconst hasTemp = typeof d.water_temp_c === 'number';\nconst temp = !hasTemp ? '❌ Không có dữ liệu cảm biến'\n  : d.temp_ok === true ? '✅ Chuẩn (88-95°C)'\n  : '⚠️ ' + d.water_temp_c + '°C, ngoài khoảng 88-95°C';\n\nlet stage = NAMES[state] || state;\nif (brewing) stage += ' | ' + (RECIPES[d.recipe] || d.recipe || '') + ' | ' + (d.elapsed_s || 0) + 's';\nif (d.pump_on) stage += ' 💧';\n\nconst weight = d.scale_ok === false ? '❌ Cân không phản hồi'\n  : Number(d.weight_g).toFixed(1) + ' g' + (brewing ? ' / ' + d.target_g + ' g' : '');\n\n// Máy không có còi nên báo pha xong và lỗi bằng thông báo trên màn hình\nlet note = null;\nif (prev && prev !== state) {\n  if (state === 'DONE') note = { payload: '☕ Cà phê đã sẵn sàng!' };\n  if (state === 'ERROR') note = { payload: '❌ ' + (d.message || 'Máy báo lỗi') };\n}\n\n// Kết quả chỉnh cân\nconst seq = d.cal_seq || 0;\nif (context.get('calSeq') !== undefined && seq !== context.get('calSeq') && seq > 0) note = { payload: '⚖️ ' + d.message };\ncontext.set('calSeq', seq);\n\nreturn [\n  w, f,\n  { payload: hasTemp ? d.water_temp_c : 0 },\n  { payload: stage },\n  { payload: d.message || '' },\n  { payload: temp },\n  { payload: weight },\n  note,\n  { payload: brewing ? 'brewing' : 'ready' },\n  { payload: d.cal_factor === undefined ? '— (cần firmware mới)' : String(d.cal_factor) }\n];",
+    "outputs": 10,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
@@ -197,6 +211,9 @@
       ],
       [
         "fnStatus"
+      ],
+      [
+        "txCal"
       ]
     ]
   },
@@ -778,7 +795,9 @@
       ],
       [
         "btnStart",
-        "btnTare"
+        "btnTare",
+        "btnCal",
+        "btnCalReset"
       ],
       [
         "txState",
@@ -809,6 +828,201 @@
     "valueType": "msg",
     "x": 590,
     "y": 360,
+    "wires": []
+  },
+  {
+    "id": "txCalHelp",
+    "type": "ui-text",
+    "z": "tab1",
+    "group": "ui_grp_coffee_cal",
+    "order": 1,
+    "width": 12,
+    "height": 1,
+    "name": "Hướng dẫn chỉnh cân",
+    "label": "1. Để cân trống, bấm TARE.  2. Đặt vật chuẩn 200-500 g, chờ số đứng yên.  3. Nhập số gam rồi bấm Lưu.",
+    "format": "",
+    "layout": "row-left",
+    "style": true,
+    "font": "Arial,Arial,Helvetica,sans-serif",
+    "fontSize": "14",
+    "color": "#455a64",
+    "wrapText": true,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 600,
+    "y": 520,
+    "wires": []
+  },
+  {
+    "id": "inCal",
+    "type": "ui-text-input",
+    "z": "tab1",
+    "group": "ui_grp_coffee_cal",
+    "name": "Vật chuẩn (g)",
+    "label": "Khối lượng vật chuẩn (g)",
+    "order": 2,
+    "width": 4,
+    "height": 1,
+    "topic": "topic",
+    "topicType": "msg",
+    "mode": "number",
+    "tooltip": "",
+    "delay": 300,
+    "passthru": false,
+    "sendOnDelay": true,
+    "sendOnBlur": true,
+    "sendOnEnter": true,
+    "className": "",
+    "clearable": false,
+    "x": 140,
+    "y": 520,
+    "wires": [
+      [
+        "fnCalStore"
+      ]
+    ]
+  },
+  {
+    "id": "fnCalStore",
+    "type": "function",
+    "z": "tab1",
+    "name": "Nhớ số gam",
+    "func": "flow.set(\"cal_g\", Number(msg.payload));\nreturn null;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 350,
+    "y": 520,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "btnCal",
+    "type": "ui-button",
+    "z": "tab1",
+    "group": "ui_grp_coffee_cal",
+    "name": "Lưu hiệu chuẩn",
+    "label": "LƯU HIỆU CHUẨN",
+    "order": 3,
+    "width": 4,
+    "height": 1,
+    "emulateClick": false,
+    "tooltip": "",
+    "className": "",
+    "icon": "mdi-content-save",
+    "iconPosition": "left",
+    "payload": "cal",
+    "payloadType": "str",
+    "topic": "topic",
+    "topicType": "msg",
+    "x": 140,
+    "y": 560,
+    "wires": [
+      [
+        "fnCal"
+      ]
+    ],
+    "buttonColor": "#1565c0",
+    "textColor": "#ffffff",
+    "iconColor": "#ffffff"
+  },
+  {
+    "id": "fnCal",
+    "type": "function",
+    "z": "tab1",
+    "name": "CALIBRATE",
+    "func": "const g = flow.get(\"cal_g\");\nif (!(g >= 20 && g <= 5000)) return [null, { payload: '⚖️ Nhập khối lượng vật chuẩn từ 20 đến 5000 g trước' }];\nreturn [{ payload: { action: \"CALIBRATE\", known_g: g } }, null];",
+    "outputs": 2,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 350,
+    "y": 560,
+    "wires": [
+      [
+        "mqttOut"
+      ],
+      [
+        "uiNotify"
+      ]
+    ]
+  },
+  {
+    "id": "btnCalReset",
+    "type": "ui-button",
+    "z": "tab1",
+    "group": "ui_grp_coffee_cal",
+    "name": "Về mặc định",
+    "label": "VỀ HỆ SỐ MẶC ĐỊNH",
+    "order": 4,
+    "width": 4,
+    "height": 1,
+    "emulateClick": false,
+    "tooltip": "",
+    "className": "",
+    "icon": "mdi-restore",
+    "iconPosition": "left",
+    "payload": "reset",
+    "payloadType": "str",
+    "topic": "topic",
+    "topicType": "msg",
+    "x": 140,
+    "y": 600,
+    "wires": [
+      [
+        "fnCalReset"
+      ]
+    ],
+    "buttonColor": "#757575",
+    "textColor": "#ffffff",
+    "iconColor": "#ffffff"
+  },
+  {
+    "id": "fnCalReset",
+    "type": "function",
+    "z": "tab1",
+    "name": "CAL_RESET",
+    "func": "return { payload: { action: \"CAL_RESET\" } };",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 350,
+    "y": 600,
+    "wires": [
+      [
+        "mqttOut"
+      ]
+    ]
+  },
+  {
+    "id": "txCal",
+    "type": "ui-text",
+    "z": "tab1",
+    "group": "ui_grp_coffee_cal",
+    "order": 5,
+    "width": 12,
+    "height": 1,
+    "name": "Hệ số cân",
+    "label": "Hệ số đang dùng:",
+    "format": "{{msg.payload}}",
+    "layout": "row-left",
+    "style": true,
+    "font": "Arial,Arial,Helvetica,sans-serif",
+    "fontSize": "16",
+    "color": "#455a64",
+    "wrapText": true,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 590,
+    "y": 560,
     "wires": []
   }
 ]
