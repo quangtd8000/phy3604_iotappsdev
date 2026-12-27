@@ -161,7 +161,7 @@
     "type": "function",
     "z": "tab1",
     "name": "Split telemetry",
-    "func": "const d = msg.payload;\nif (typeof d !== 'object' || d === null) return null;\nconst warn = (d.temp_ok === false) ? ' ⚠️ [Nước chưa đạt 88-95°C]' : ' ✅ [Nhiệt độ chuẩn]';\nreturn [\n  { payload: d.weight_g, topic: 'Khối lượng (g)' },\n  { payload: d.flow_rate_gps, topic: 'Lưu lượng (g/s)' },\n  { payload: (typeof d.water_temp_c === 'number') ? d.water_temp_c : 0 },\n  { payload: (d.state || 'IDLE') + ' | ' + (d.recipe || '') + ' | ' + (d.elapsed_s || 0) + 's' },\n  { payload: (d.message || '') + warn }\n];",
+    "func": "const d = msg.payload;\nif (typeof d !== 'object' || d === null) return null;\nconst hasTemp = typeof d.water_temp_c === 'number';\nlet warn = ' ✅ [Nhiệt độ chuẩn]';\nif (!hasTemp) warn = ' ❌ [Không có dữ liệu nhiệt độ]';\nelse if (d.temp_ok !== true) warn = ' ⚠️ [Nước ngoài khoảng 88-95°C]';\nif (d.scale_ok === false) warn += ' ❌ [Cân không phản hồi]';\nreturn [\n  { payload: d.weight_g, topic: 'Khối lượng (g)' },\n  { payload: d.flow_rate_gps, topic: 'Lưu lượng (g/s)' },\n  { payload: hasTemp ? d.water_temp_c : 0 },\n  { payload: (d.state || 'IDLE') + ' | ' + (d.recipe || '') + ' | ' + (d.elapsed_s || 0) + 's' + (d.pump_on ? ' | 💧 Bơm chạy' : '') },\n  { payload: (d.message || '') + warn }\n];",
     "outputs": 5,
     "noerr": 0,
     "initialize": "",
@@ -257,7 +257,7 @@
     "yAxisProperty": "payload",
     "yAxisPropertyType": "msg",
     "ymin": "0",
-    "ymax": "4",
+    "ymax": "8",
     "action": "append",
     "stackSeries": false,
     "pointShape": "circle",
@@ -601,6 +601,69 @@
     "broker": "broker",
     "x": 600,
     "y": 380,
+    "wires": []
+  },
+  {
+    "id": "mqttStatus",
+    "type": "mqtt in",
+    "z": "tab1",
+    "name": "status",
+    "topic": "phy3640/quang/coffee/status",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "x": 100,
+    "y": 360,
+    "wires": [
+      [
+        "fnStatus"
+      ]
+    ]
+  },
+  {
+    "id": "fnStatus",
+    "type": "function",
+    "z": "tab1",
+    "name": "Trạng thái thiết bị",
+    "func": "return { payload: msg.payload === 'online' ? '🟢 Đang kết nối' : '🔴 Mất kết nối' };",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 310,
+    "y": 360,
+    "wires": [
+      [
+        "txDevice"
+      ]
+    ]
+  },
+  {
+    "id": "txDevice",
+    "type": "ui-text",
+    "z": "tab1",
+    "group": "ui_grp_coffee_stat",
+    "order": 4,
+    "width": 4,
+    "height": 1,
+    "name": "Thiết bị",
+    "label": "Máy pha:",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": true,
+    "font": "Arial,Arial,Helvetica,sans-serif",
+    "fontSize": "16",
+    "color": "#e65100",
+    "wrapText": false,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 590,
+    "y": 360,
     "wires": []
   }
 ]

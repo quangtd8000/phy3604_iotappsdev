@@ -10,7 +10,7 @@
     <text x="362" y="155">GPIO0</text><text x="362" y="195">GPIO1</text><text x="362" y="235">3V3</text>
     <text x="362" y="275">GND</text><text x="362" y="315">GPIO2</text><text x="362" y="355">GPIO7</text><text x="362" y="395">GPIO8</text>
     <text x="558" y="155" text-anchor="end">GPIO3</text><text x="558" y="195" text-anchor="end">GPIO4</text>
-    <text x="558" y="235" text-anchor="end">GPIO5</text><text x="558" y="275" text-anchor="end">GPIO6</text>
+    <text x="558" y="235" text-anchor="end">(GPIO5 free)</text><text x="558" y="275" text-anchor="end">GPIO6</text>
     <text x="558" y="315" text-anchor="end">5V</text><text x="558" y="355" text-anchor="end">GND</text>
   </g>
   <text x="460" y="455" text-anchor="middle" fill="#80cbc4" font-size="12">Free: GPIO20/21 (I2C/UART)</text>
@@ -44,11 +44,11 @@
 
   <!-- Right side -->
   <rect x="670" y="100" width="225" height="125" rx="8" fill="#bbdefb" stroke="#1565c0"/>
-  <text x="782" y="124" text-anchor="middle" font-weight="bold">Peristaltic Pump 3-5V + IRF540N</text>
-  <text x="782" y="148" text-anchor="middle">Gate &lt;- GPIO3 (220 ohm + 10k to GND)</text>
-  <text x="782" y="170" text-anchor="middle">Drain -&gt; Pump(-) | Source -&gt; GND</text>
-  <text x="782" y="192" text-anchor="middle">Pump(+) -&gt; 5V | 1N4007 across pump</text>
-  <text x="782" y="212" text-anchor="middle" font-size="12" fill="#444">Silicone tube 3x5mm (food-grade)</text>
+  <text x="782" y="124" text-anchor="middle" font-weight="bold">Pump 5V via relay KY-019 (5VDC)</text>
+  <text x="782" y="148" text-anchor="middle">S-GPIO3 | (+)-5V | (-)-GND</text>
+  <text x="782" y="170" text-anchor="middle">Ext 5V(+) -&gt; COM, NO -&gt; Pump(+)</text>
+  <text x="782" y="192" text-anchor="middle">Pump(-) -&gt; Ext 5V(-)</text>
+  <text x="782" y="212" text-anchor="middle" font-size="12" fill="#444">1N4007 + 100nF across the pump</text>
   <line x1="570" y1="150" x2="670" y2="150" stroke="#1565c0" stroke-width="2"/>
 
   <rect x="670" y="245" width="225" height="90" rx="8" fill="#ffcdd2" stroke="#b71c1c"/>
@@ -60,13 +60,13 @@
   <line x1="630" y1="285" x2="670" y2="285" stroke="#b71c1c" stroke-width="2"/>
 
   <rect x="670" y="355" width="225" height="90" rx="8" fill="#fff9c4" stroke="#f9a825"/>
-  <text x="782" y="380" text-anchor="middle" font-weight="bold">Buzzer + Status LED</text>
-  <text x="782" y="405" text-anchor="middle">Buzzer -&gt; GPIO5 (PWM 2 kHz)</text>
+  <text x="782" y="380" text-anchor="middle" font-weight="bold">Status LED</text>
+  <text x="782" y="405" text-anchor="middle" font-size="12">On: pump | fast: error | slow: done</text>
   <text x="782" y="427" text-anchor="middle">LED -&gt; GPIO6 (via 220 ohm)</text>
-  <line x1="570" y1="230" x2="610" y2="230" stroke="#f9a825" stroke-width="2"/>
-  <line x1="610" y1="230" x2="610" y2="395" stroke="#f9a825" stroke-width="2"/>
+  <line x1="570" y1="270" x2="610" y2="270" stroke="#f9a825" stroke-width="2"/>
+  <line x1="610" y1="270" x2="610" y2="395" stroke="#f9a825" stroke-width="2"/>
   <line x1="610" y1="395" x2="670" y2="395" stroke="#f9a825" stroke-width="2"/>
 
-  <text x="460" y="535" text-anchor="middle" fill="#444" font-weight="bold">Single 5V 2A Power Supply: feed Pump &amp; Servo directly from 5V rail, share common GND with ESP32-C3-Zero.</text>
-  <text x="460" y="558" text-anchor="middle" fill="#666" font-size="13">Note: IRF540N has Vgs(th)=2-4V; if pump runs weak at 3.3V GPIO, add a 5V NPN gate driver (2N2222) and set PUMP_PWM_INVERT=1.</text>
+  <text x="460" y="535" text-anchor="middle" fill="#444" font-weight="bold">Two supplies: USB feeds ESP32, relay coil and servo. A separate 5V supply feeds only the pump.</text>
+  <text x="460" y="558" text-anchor="middle" fill="#666" font-size="13">Do NOT join the pump supply GND to the ESP32 GND: motor noise froze the chip until the relay isolated them.</text>
 </svg>

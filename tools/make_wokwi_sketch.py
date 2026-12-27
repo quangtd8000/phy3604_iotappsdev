@@ -37,7 +37,7 @@ def main() -> None:
         "// FILE TỰ ĐỘNG SINH bởi tools/make_wokwi_sketch.py - KHÔNG SỬA TAY.\n"
         "// Nguồn: include/config.h + src/main.cpp\n"
         "// =====================================================================\n"
-        "#define SIMULATION_MODE 1  // Wokwi: mô phỏng khối lượng nước theo duty bơm\n\n"
+        "#define SIMULATION_MODE 1  // Wokwi: mô phỏng khối lượng nước theo relay bơm\n\n"
         "// ---------------- include/config.h ----------------\n"
         f"{config}\n"
         "// ---------------- src/main.cpp ----------------\n"
