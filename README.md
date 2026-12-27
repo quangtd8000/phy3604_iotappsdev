@@ -199,6 +199,8 @@ stateDiagram-v2
 4. **Node-RED (Dashboard 2.0):**
    - Cài gói dashboard: menu ☰ → *Manage palette* → *Install* → tìm `@flowfuse/node-red-dashboard` (hoặc chạy `npm install @flowfuse/node-red-dashboard` trong thư mục `~/.node-red`).
    - Menu ☰ → *Import* → chọn [`nodered/flows.json`](nodered/flows.json) → **Deploy**, rồi mở `http://localhost:1880/dashboard/coffee`.
+   - Đã import bản cũ thì xoá tab *Coffee Brewer* cũ trước, hoặc chọn **Replace** khi Node-RED báo trùng node, để không có hai bộ nút cùng gửi lệnh.
+   - START và TARE tự khoá khi đang pha hoặc khi 5 giây không có dữ liệu từ máy; STOP luôn bấm được. Pha xong hoặc có lỗi thì hiện thông báo giữa màn hình.
    - Dashboard 2.0 chỉ dùng **một** `ui-base`. Nếu máy đã có sẵn một dashboard khác, sau khi import hãy xoá node `Coffee Brewer Dashboard` trong tab *Configuration nodes* và cho trang `Máy Pha Cà Phê` dùng `ui-base` có sẵn.
 5. **Đổi topic:** broker công cộng không có mật khẩu, ai biết topic cũng gửi được lệnh START/STOP. Nên đặt `TOPIC_PREFIX` riêng trong `include/secrets.h` và đổi giống vậy trong flow Node-RED, hoặc dùng broker riêng có mật khẩu (`MQTT_HOST`, `MQTT_USER`, `MQTT_PASS`).
 
