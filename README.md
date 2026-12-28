@@ -16,7 +16,7 @@ Trong quá trình học tập và làm việc kỹ thuật vào ban đêm, việ
 Lấy cảm hứng từ các cân cà phê thông minh đắt đỏ (như Acaia Lunar) và các dự án máy pha tự động mã nguồn mở trên **Hackaday.io**, dự án này xây dựng một **hệ thống điều khiển vòng kín theo trọng lượng (Closed-Loop Gravimetric Control)**:
 - Thay vì đếm giây mù quáng, **ESP32-C3-Zero** đọc khối lượng nước thực tế chảy vào phin/cốc theo thời gian thực qua cảm biến lực **Loadcell + HX711** để tính **tốc độ dòng chảy tức thời ($\text{Flow Rate} = \Delta m / \Delta t$, đơn vị $\text{g/s}$)**.
 - Tự động đóng ngắt **bơm nhu động qua relay** và quét góc **động cơ Servo** để phân bổ nước đều trên bề mặt bột cà phê.
-- Đồng bộ toàn bộ **Đường cong chiết xuất (Extraction Curve)** lên **Node-RED Dashboard** qua giao thức **MQTT**, cho phép chọn công thức pha (Phin truyền thống / V60 Pour-Over) và kích hoạt pha từ điện thoại thông minh.
+- Đồng bộ toàn bộ **Đường cong chiết xuất (Extraction Curve)** lên **Node-RED Dashboard** qua giao thức **MQTT**, cho phép chọn công thức phin, nhập lượng bột và bắt đầu pha từ điện thoại.
 
 ### Bài toán vật lý & Kiến trúc bàn cân (Cách A – Phin nhôm nhỏ)
 - **Kiến trúc Cách A (đặt chung cả Ly + Phin nhôm nhỏ ~170 ml lên bàn cân Loadcell 5 kg):** tổng khối lượng tĩnh (đĩa cân + ly + phin) + nước khoảng ~450–650 g, nằm rất an toàn dưới giới hạn tải 5 kg (dư tải kể cả khi dùng ly thủy tinh dày hoặc đĩa cân cứng nặng, đồng thời khớp trực tiếp với cảm biến HX711 5 kg trên Wokwi). Trong lúc bơm chạy, Loadcell đo trực tiếp **khối lượng nước bơm vào phin** theo thời gian thực → điều khiển bơm vòng kín chính xác, không bao giờ tràn phin.
@@ -30,17 +30,44 @@ Lấy cảm hứng từ các cân cà phê thông minh đắt đỏ (như Acaia 
 
 ## 2. Nội dung chính & Tính năng hệ thống (Key Features)
 
-1. **Cân tự động & Trừ bì thông minh (Auto-Tare):** Tự động về 0 g khi đặt cả ly + phin nhôm lên bàn cân trước khi bắt đầu chu trình.
-2. **Chu trình pha Phin 3 giai đoạn (3-Stage Brewing State Machine):**
-   - **Stage 1 – Pre-infusion (Ủ cà phê):** Bơm chính xác lượng nước ủ (ví dụ: 28 g nước cho 22 g bột cà phê), dừng bơm và đếm ngược 40 giây để thoát khí $CO_2$.
-   - **Stage 2 – Active Extraction (Rót nước chính kiểm soát lưu lượng):** Bơm phần nước còn lại đến đúng khối lượng mục tiêu (ví dụ: 88 g cho *Phin Đậm / Sữa Đá* tỷ lệ `1:4`) trong khi Servo quét biên độ hẹp (`35°–55°`) đều trên nắp gài phin, nhấp bơm từng nhịp ở 8 g cuối để dừng đúng khối lượng.
-   - **Stage 3 – Drawdown & Alert (Chờ nhỏ giọt & Báo hiệu):** Đếm ngược thời gian rút nước của phin và hiển thị trực tiếp lên Dashboard; LED chớp chậm khi ly cà phê đã nhỏ giọt xong.
-3. **Giám sát nhiệt độ nước:** Đọc nhiệt độ bình nước qua cảm biến **DS18B20**; cảnh báo trên Dashboard nếu nước nằm ngoài $88^\circ\text{C} - 95^\circ\text{C}$ hoặc mất cảm biến. Mặc định chỉ cảnh báo để còn test bằng nước nguội; đặt `REQUIRE_TEMP_OK 1` trong `include/config.h` để máy từ chối START khi nước chưa đạt.
-4. **Điều khiển & Giám sát qua MQTT + Node-RED Dashboard 2.0:**
-   - Chọn công thức cho phin nhôm nhỏ: *Phin Đậm / Sữa Đá (`1:4`)*, *Phin Đen Đá (`1:4.5`)*, *Phin Đen Nóng Dịu (`1:6`)*, rồi nhập **lượng bột** (8–30 g, mặc định 14 g). Dashboard tự tính nước ủ và tổng nước, ví dụ 14 g bột ở tỷ lệ `1:4` là 18 g nước ủ và 56 g tổng.
-   - Đồ thị thời gian thực hiển thị song song **Tổng khối lượng nước (g)** và **Tốc độ rót (g/s)**.
-5. **An toàn:** ngắt bơm khi 15 s không thấy khối lượng tăng (hết nước), khi mất tín hiệu cân quá 1 s, khi ly/phin bị nhấc (tụt > 20 g), khi vượt mức nước của giai đoạn +10 g hoặc vượt trần **130 g**, khi bấm nút **STOP** / gửi lệnh `STOP`. Chip treo quá 2 s thì watchdog khởi động lại và relay nhả; nếu số cân vẫn khớp với lúc treo, máy chờ 3 s rồi **pha tiếp mẻ dở** (tối đa 3 lần mỗi mẻ), còn mất điện, bấm reset hoặc ly bị đụng vào thì không. START gửi trong lúc đang pha bị bỏ qua.
-6. **Không phụ thuộc mạng khi đang pha:** Wi-Fi/MQTT chạy ở task riêng, mất mạng giữa chừng thì cân, nút STOP và việc ngắt bơm vẫn hoạt động bình thường.
+1. **Tự trừ bì (Auto-Tare):** bấm START là máy tự về 0 g với mọi thứ đang trên cân (ly, phin, bột, nắp gài) trong khoảng 1 giây rồi mới bơm. Nút TARE chỉ cần khi cân bột.
+2. **Chu trình pha phin 3 giai đoạn:**
+   - **Stage 1 – Ủ cà phê:** bơm lượng nước ủ (ví dụ 18 g cho 14 g bột), dừng bơm và đếm ngược để bột thoát khí $CO_2$.
+   - **Stage 2 – Rót nước chính:** bơm phần còn lại đến đúng mục tiêu (ví dụ 56 g cho 14 g bột, tỷ lệ `1:4`) trong khi servo quét vòi (`35°–55°`). 8 g cuối bơm nhấp từng nhịp để dừng sát mục tiêu.
+   - **Stage 3 – Chờ nhỏ giọt:** đếm ngược trên Dashboard, xong thì LED chớp chậm và Dashboard hiện thông báo.
+3. **Chọn lượng bột theo cỡ phin:** nhập 8–30 g trên Dashboard (mặc định 14 g), nước được tính theo công thức, không phải nạp lại firmware. Dòng *Sẽ pha* cho xem trước kết quả.
+
+   | Công thức | Tổng nước | Nước ủ | Ví dụ với 14 g bột |
+   | :--- | :--- | :--- | :--- |
+   | Phin Sữa Đá | bột × 4 | bột × 1,3 | ủ 18 g, tổng 56 g |
+   | Phin Đen Đá | bột × 4,5 | bột × 1,3 | ủ 18 g, tổng 63 g |
+   | Phin Đen Nóng | bột × 6 | bột × 1,4 | ủ 20 g, tổng 84 g |
+
+   Lượng bột làm tổng nước vượt **130 g** thì không bấm START được.
+4. **Chỉnh cân trên Dashboard:** đặt vật đã biết khối lượng lên cân, nhập số gam và bấm **LƯU HIỆU CHUẨN**. Hệ số lưu trong flash nên mất điện không mất (xem [Hiệu chuẩn Loadcell](#hiệu-chuẩn-loadcell-5-kg)).
+5. **Giám sát nhiệt độ nước:** cảnh báo khi nước ngoài $88^\circ\text{C} - 95^\circ\text{C}$ hoặc mất cảm biến quá 6 giây. Mặc định chỉ cảnh báo để còn thử bằng nước nguội; đặt `REQUIRE_TEMP_OK 1` trong `include/config.h` để máy từ chối START khi nước chưa đạt.
+6. **Đồ thị thời gian thực:** tổng khối lượng nước (g) và tốc độ rót (g/s).
+7. **Ngắt bơm khi có lỗi:** 15 s khối lượng không tăng (hết nước), mất tín hiệu cân quá 1 s, ly/phin bị nhấc (tụt > 20 g), vượt mức nước của giai đoạn +10 g hoặc vượt 130 g, bấm nút **STOP** hay gửi lệnh `STOP`. START gửi trong lúc đang pha bị bỏ qua.
+8. **Tự pha tiếp sau khi chip treo:** xem [Chống treo và chống nhiễu](#chống-treo-và-chống-nhiễu-từ-bơm).
+9. **Không phụ thuộc mạng khi đang pha:** Wi-Fi/MQTT chạy ở task riêng, mất mạng giữa chừng thì cân, nút STOP và việc ngắt bơm vẫn hoạt động.
+
+### Chống treo và chống nhiễu từ bơm
+Mô-tơ bơm phát nhiễu điện, và chip từng treo giữa một mẻ pha thật. Firmware xử lý ở ba lớp:
+
+- **Giảm khả năng treo:** trong 100 ms sau khi relay đóng/cắt, máy không đọc cân và cảm biến nhiệt; servo chờ 400 ms rồi mới quay để không khởi động cùng lúc với bơm. Trước khi đọc HX711, firmware kiểm tra chân DT giữ mức LOW thật, vì `HX711::read()` chờ không giới hạn nếu DT chỉ chớp LOW do nhiễu.
+- **Dừng an toàn khi treo:** quá 2 giây không phản hồi thì watchdog khởi động lại chip và relay nhả, bơm tắt.
+- **Pha tiếp mẻ dở:** công thức, điểm 0 của cân và giai đoạn đang chạy được giữ trong RAM RTC. Khởi động lại xong, máy chờ 3 giây với bơm tắt rồi so số cân:
+
+  | Tình huống | Máy làm gì |
+  | :--- | :--- |
+  | Số cân còn khớp (nhẹ hơn tối đa 5 g, nặng hơn tối đa 10 g) | Pha tiếp từ giai đoạn đang dở |
+  | Ly bị nhấc, đặt thêm vật, mất tín hiệu cân | Báo lỗi, không bơm |
+  | Treo lần thứ 4 trong cùng một mẻ | Báo lỗi, không bơm |
+  | Mất điện, bấm reset, đã bấm STOP | Về trạng thái nghỉ |
+
+  Khi Dashboard hiện *"Chip vua bi treo, dang kiem tra can de pha tiep"* thì **đừng chạm vào ly**.
+
+Các biện pháp này giúp máy chịu được nhiễu chứ không loại bỏ nhiễu. Đo trên máy thật khi bơm chạy khô, cảm biến nhiệt vẫn đọc hỏng khoảng 1/3 số lần. Nên đi dây cảm biến nhiệt và dây cân tách khỏi dây bơm và relay, xoắn hai dây bơm vào nhau, gắn diode 1N4007 và tụ 104 ngay tại hai chân mô-tơ.
 
 ---
 
@@ -100,6 +127,12 @@ stateDiagram-v2
     BLOOM_POUR --> IDLE: STOP
     BLOOM_REST --> IDLE: STOP
     POURING --> IDLE: STOP
+    BLOOM_REST --> ERROR: mất cân / nhấc ly
+    DRAWDOWN --> IDLE: STOP
+    note right of ERROR
+        Chip treo giữa mẻ: khởi động lại, chờ 3 s,
+        số cân khớp thì trở về đúng giai đoạn đang dở
+    end note
 ```
 
 ---
@@ -137,13 +170,13 @@ stateDiagram-v2
 ## 5. Thiết kế Giao thức MQTT (MQTT Topic Architecture)
 
 - **MQTT Broker:** `broker.hivemq.com` (hoặc EMQX Cloud cá nhân), Port `1883` (TCP) / `8883` (TLS).
-- **Topic Publish (ESP32-C3-Zero gửi dữ liệu lên Node-RED mỗi 250ms khi đang pha):**
+- **Topic Publish (ESP32-C3-Zero gửi dữ liệu lên Node-RED mỗi 250 ms):**
   - Topic: `phy3640/quang/coffee/telemetry`
   ```json
   {
     "state": "POURING",
-    "weight_g": 64.2,
-    "target_g": 88.0,
+    "weight_g": 41.2,
+    "target_g": 56.0,
     "flow_rate_gps": 1.8,
     "water_temp_c": 91.5,
     "elapsed_s": 62,
@@ -152,16 +185,26 @@ stateDiagram-v2
     "scale_ok": true
   }
   ```
-  *(Firmware gửi thêm các trường `recipe`, `temp_ok`, `cal_factor`, `cal_seq`, `message`; khi mất cảm biến nhiệt độ thì không có `water_temp_c` và `temp_ok`.)*
+  Các trường khác:
+
+  | Trường | Ý nghĩa |
+  | :--- | :--- |
+  | `recipe`, `message` | Công thức đang dùng, thông báo gần nhất |
+  | `temp_ok` | Nước trong khoảng 88–95 °C. Mất cảm biến thì không có `temp_ok` và `water_temp_c` |
+  | `cal_factor`, `cal_seq` | Hệ số cân, số lần chỉnh cân từ khi khởi động |
+  | `boot` | Lý do khởi động gần nhất (`esp_reset_reason`): 0 không rõ (thường gặp sau khi nạp qua USB), 1 cấp điện, 4 lỗi phần mềm, 5–7 watchdog, 9 sụt áp |
+  | `resumes` | Số lần mẻ này đã pha tiếp sau khi treo |
+  | `temp_fails` | Số lần đọc cảm biến nhiệt hỏng từ khi khởi động, dùng để so mức nhiễu khi đổi cách đi dây |
+
 - **Topic Subscribe (Node-RED gửi lệnh cấu hình và điều khiển xuống ESP32-C3-Zero):**
   - Topic: `phy3640/quang/coffee/command`
   ```json
   {
     "action": "START_BREW",
     "recipe_name": "Phin_Sua_Da",
-    "coffee_dose_g": 22.0,
+    "coffee_dose_g": 14.0,
     "ratio": 4.0,
-    "bloom_water_g": 28.0,
+    "bloom_water_g": 18.0,
     "bloom_time_s": 40,
     "drawdown_time_s": 240
   }
@@ -204,6 +247,14 @@ stateDiagram-v2
    - Dashboard 2.0 chỉ dùng **một** `ui-base`. Nếu máy đã có sẵn một dashboard khác, sau khi import hãy xoá node `Coffee Brewer Dashboard` trong tab *Configuration nodes* và cho trang `Máy Pha Cà Phê` dùng `ui-base` có sẵn.
 5. **Đổi topic:** broker công cộng không có mật khẩu, ai biết topic cũng gửi được lệnh START/STOP. Nên đặt `TOPIC_PREFIX` riêng trong `include/secrets.h` và đổi giống vậy trong flow Node-RED, hoặc dùng broker riêng có mật khẩu (`MQTT_HOST`, `MQTT_USER`, `MQTT_PASS`).
 
+### Pha một mẻ
+1. Đặt ly và phin lên cân, bấm **TARE**, cho bột vào rồi đọc số gam.
+2. Chọn công thức, nhập đúng số gam vào **Lượng bột (g)** và xem dòng *Sẽ pha*.
+3. Gài nắp, đưa vòi vào phin, bỏ tay khỏi cân rồi bấm **START**. Máy tự trừ bì nên không cần TARE lại.
+4. Không chạm vào ly cho đến khi Dashboard báo pha xong. Cần dừng thì bấm **STOP**; bấm START lại là pha mẻ mới từ đầu.
+
+Node-RED khởi động lại thì lượng bột trở về 14 g.
+
 ### Test từng bộ phận qua Serial
 Mở `pio device monitor` (115200 baud), gõ `HELP`. Các lệnh:
 
@@ -219,9 +270,13 @@ Mở `pio device monitor` (115200 baud), gõ `HELP`. Các lệnh:
 
 **Lần chạy đầu với nước nguội:** `STATUS` (cân và nhiệt độ phải OK) → `PUMP 3` khi vòi hứng ra cốc riêng → đặt ly và phin không có bột lên cân → `START`, để tay sẵn ở nút STOP.
 
+### Kiểm thử tự động
+`test/host/test_brew.cpp` chạy nguyên `src/main.cpp` trên máy tính với cân, bơm và đồng hồ giả lập: pha trọn mẻ ở nhiều lưu lượng bơm, các lỗi phải ngắt bơm, chỉnh cân, treo chip rồi pha tiếp, nhiễu trên chân DT của HX711. Lệnh biên dịch ghi ở đầu file.
+
 ### Hiệu chuẩn Loadcell (5 kg)
 Hệ số mặc định `377.05` đo trên loadcell thật với vật chuẩn 205,3 g. Nếu cần chỉnh lại:
-**Trên Dashboard:** để cân trống → bấm TARE → đặt vật chuẩn (nên **200–500 g**), chờ số đứng yên → nhập số gam ở nhóm *Chỉnh cân* → bấm **LƯU HIỆU CHUẨN**. Kết quả vô lý (lệch quá 2 lần so với mặc định) bị từ chối.
+
+**Trên Dashboard:** để cân trống → bấm TARE → đặt vật chuẩn (nên **200–500 g**), chờ số đứng yên → nhập số gam ở nhóm *Chỉnh cân* → bấm **LƯU HIỆU CHUẨN**. Kết quả vô lý (lệch quá 2 lần so với mặc định) bị từ chối. Nút về mặc định đưa hệ số trở lại `377.05`.
 
 **Qua Serial:**
 1. Để bàn cân trống, gõ `TARE`.
