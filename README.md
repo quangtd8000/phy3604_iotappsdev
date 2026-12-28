@@ -1,5 +1,5 @@
 # PHY3640 - IoT Gravimetric Coffee Brewer
-**Hệ thống Pha Cà Phê Phin & Pour-Over Tự Động Kiểm Soát Theo Trọng Lượng Thực Tế**
+**Hệ thống pha cà phê phin tự động, kiểm soát theo khối lượng nước thực tế**
 
 > Đồ án cuối kỳ môn **PHY3640 – IoT Apps Dev (Fall 2026)** · ESP32-C3-Zero · PlatformIO/Arduino · MQTT · Node-RED Dashboard 2.0 · Wokwi
 
@@ -8,9 +8,9 @@
 ## 1. Đặt bài toán & Cảm hứng thực tế (Problem Statement & Motivation)
 
 ### Nhu cầu thực tế
-Trong quá trình học tập và làm việc kỹ thuật vào ban đêm, việc pha một ly cà phê Phin truyền thống hoặc Pour-Over thường gặp hai vấn đề lớn:
-1. **Sai lệch tỷ lệ chiết xuất (Brew Ratio):** Các máy pha cà phê dân dụng giá rẻ chỉ bơm nước dựa trên thời gian cố định (Timed Dosing). Khi bột cà phê nén chặt hoặc mịn hơn, nước chảy chậm làm lệch hoàn toàn tỷ lệ vàng (thường là `1:12` cho Phin đậm hoặc `1:15` cho Pour-Over), khiến cà phê lúc quá đắng gắt, lúc lại quá nhạt.
-2. **Bỏ qua giai đoạn ủ (Blooming Phase):** Cà phê rang xay cần được rót một lượng nước nhỏ (khoảng 2 đến 2.5 lần khối lượng bột) và nghỉ 30–40 giây để giải phóng khí $CO_2$ trước khi rót phần nước chính. Rót tay thủ công rất dễ quên căn giờ hoặc rót quá tay.
+Trong quá trình học tập và làm việc kỹ thuật vào ban đêm, việc pha một ly cà phê phin thường gặp hai vấn đề lớn:
+1. **Sai lệch tỷ lệ chiết xuất (Brew Ratio):** Các máy pha cà phê dân dụng giá rẻ chỉ bơm nước dựa trên thời gian cố định (Timed Dosing). Khi bột cà phê nén chặt hoặc mịn hơn, nước chảy chậm làm lệch tỷ lệ bột : nước mong muốn, khiến cà phê lúc quá đắng gắt, lúc lại quá nhạt.
+2. **Bỏ qua giai đoạn ủ (Blooming Phase):** Cà phê rang xay cần được rót một lượng nước nhỏ (máy dùng 1,3–1,4 lần khối lượng bột, hợp với phin nhỏ) và nghỉ 30–40 giây để giải phóng khí $CO_2$ trước khi rót phần nước chính. Rót tay thủ công rất dễ quên căn giờ hoặc rót quá tay.
 
 ### Tính sáng tạo & Cảm hứng từ Hackaday
 Lấy cảm hứng từ các cân cà phê thông minh đắt đỏ (như Acaia Lunar) và các dự án máy pha tự động mã nguồn mở trên **Hackaday.io**, dự án này xây dựng một **hệ thống điều khiển vòng kín theo trọng lượng (Closed-Loop Gravimetric Control)**:
@@ -19,7 +19,7 @@ Lấy cảm hứng từ các cân cà phê thông minh đắt đỏ (như Acaia 
 - Đồng bộ toàn bộ **Đường cong chiết xuất (Extraction Curve)** lên **Node-RED Dashboard** qua giao thức **MQTT**, cho phép chọn công thức phin, nhập lượng bột và bắt đầu pha từ điện thoại.
 
 ### Bài toán vật lý & Kiến trúc bàn cân (Cách A – Phin nhôm nhỏ)
-- **Kiến trúc Cách A (đặt chung cả Ly + Phin nhôm nhỏ ~170 ml lên bàn cân Loadcell 5 kg):** tổng khối lượng tĩnh (đĩa cân + ly + phin) + nước khoảng ~450–650 g, nằm rất an toàn dưới giới hạn tải 5 kg (dư tải kể cả khi dùng ly thủy tinh dày hoặc đĩa cân cứng nặng, đồng thời khớp trực tiếp với cảm biến HX711 5 kg trên Wokwi). Trong lúc bơm chạy, Loadcell đo trực tiếp **khối lượng nước bơm vào phin** theo thời gian thực → điều khiển bơm vòng kín chính xác, không bao giờ tràn phin.
+- **Kiến trúc Cách A (đặt chung cả Ly + Phin nhôm nhỏ ~170 ml lên bàn cân Loadcell 5 kg):** tổng khối lượng ly, phin, bột và nước chỉ vài trăm gam, thấp hơn nhiều so với giới hạn 5 kg. Trong lúc bơm chạy, Loadcell đo trực tiếp **khối lượng nước bơm vào phin** theo thời gian thực → điều khiển bơm vòng kín, dừng sát mục tiêu và chặn khi vượt mức an toàn.
 - **Loadcell (strain gauge) + cầu Wheatstone:** lực làm thanh nhôm biến dạng → điện trở strain gauge thay đổi → cầu Wheatstone cho ra điện áp vi sai cỡ mV → **HX711** (ADC 24-bit, khuếch đại PGA 128) → ESP32-C3-Zero.
 - **Lưu lượng khối lượng:** $\dot m = \dfrac{m(t) - m(t-\Delta t)}{\Delta t}$ (g/s), tính trên cửa sổ trượt 8 mẫu (~1,4 s) sau bộ lọc EMA (`EMA_ALPHA = 0.22`) để giảm nhiễu cho Loadcell 5 kg.
 - **Điều khiển vòng kín:** relay chỉ đóng hoặc ngắt nên bơm chạy liên tục khi còn xa mục tiêu, đồng thời firmware đo lưu lượng thật $\dot m$. Khi còn < 8 g, bơm nhấp từng nhịp: mỗi nhịp dài $0.7\,\Delta m_{\text{còn thiếu}} / \dot m$ (200–1500 ms), rồi nghỉ 1,5 s chờ cân ổn định và tính nhịp tiếp theo. Có giới hạn cứng $130\ \text{g}$ chống tràn phin nhỏ. Tốc độ rót do bơm và nguồn 5V quyết định, firmware không điều tốc được.
@@ -69,7 +69,15 @@ Mô-tơ bơm cũng phát nhiễu điện vào dây cảm biến. Firmware xử l
 
   Khi Dashboard hiện *"Chip vua bi treo, dang kiem tra can de pha tiep"* thì **đừng chạm vào ly**.
 
-Các biện pháp này giúp máy chịu được nhiễu chứ không loại bỏ nhiễu. Đo trên máy thật khi bơm chạy khô, cảm biến nhiệt vẫn đọc hỏng khoảng 1/3 số lần. Nên đi dây cảm biến nhiệt và dây cân tách khỏi dây bơm và relay, xoắn hai dây bơm vào nhau, gắn diode 1N4007 và tụ 104 ngay tại hai chân mô-tơ.
+Các biện pháp này giúp máy chịu được nhiễu chứ không loại bỏ nhiễu. Trong bài thử bật tắt bơm liên tục (chạy khô), cảm biến nhiệt đọc hỏng khoảng 1/3 số lần; trong mẻ pha thật lúc 12:25 thì chỉ 1 lần. Nên đi dây cảm biến nhiệt và dây cân tách khỏi dây bơm và relay, xoắn hai dây bơm vào nhau, gắn diode 1N4007 và tụ 104 ngay tại hai chân mô-tơ.
+
+### Kết quả trên máy thật (28/12/2026)
+Phin Đen Đá, 9 g bột, mục tiêu 12 g nước ủ và 40,5 g tổng:
+
+| Mẻ | Nước ủ | Lúc rót xong | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| 12:05 | 11,8 g | 40,1 g | Board khởi động lại một lần do lỗi log USB, tự pha tiếp đến hết |
+| 12:25 | 11,5 g | 40 g | Sau khi sửa lỗi log USB, không treo |
 
 ---
 
@@ -79,8 +87,8 @@ Các biện pháp này giúp máy chịu được nhiễu chứ không loại b�
 graph TB
     subgraph "Khối Cảm Biến (Sensors)"
         LC[Loadcell 5kg + ADC HX711<br/>Đo khối lượng & Lưu lượng g/s]
-        TEMP[Cảm biến DS18B20<br/>Đo nhiệt độ nước đầu vào]
-        BTN[Nút nhấn vật lý<br/>Tare / Start-Stop khẩn cấp]
+        TEMP[Cảm biến DS18B20<br/>Đo nhiệt độ bình nước]
+        BTN[Nút nhấn vật lý<br/>Tare / Dừng khẩn cấp]
     end
 
     subgraph "Khối Xử Lý Trung Tâm (Controller)"
@@ -89,24 +97,22 @@ graph TB
 
     subgraph "Khối Thực Thi (Actuators)"
         PUMP[Bơm nhu động 5V ống Silicone<br/>Bật/tắt qua relay KY-019, nguồn 5V riêng]
-        SERVO[Động cơ Servo SG90/MG90S<br/>Quét góc vòi nước đều mặt phin]
+        SERVO[Động cơ Servo MG90S<br/>Quét góc vòi nước đều mặt phin]
         LEDS[LED trạng thái<br/>Báo bơm chạy / lỗi / pha xong]
-        TFT[Màn hình hiển thị tại chỗ<br/>Hiển thị Gram, Nhiệt độ, Timer]
     end
 
     subgraph "Tầng Giao Tiếp & Ứng Dụng (IoT Cloud)"
-        BROKER((MQTT Broker Online<br/>HiveMQ / EMQX))
+        BROKER((MQTT Broker<br/>broker.hivemq.com))
         NODERED[Node-RED Dashboard<br/>Web & Mobile UI<br/>Biểu đồ Extraction Curve & Chọn Recipe]
     end
 
     LC -->|DOUT / SCK| ESP
     TEMP -->|1-Wire GPIO| ESP
-    BTN -->|GPIO Interrupt| ESP
+    BTN -->|GPIO, INPUT_PULLUP| ESP
 
     ESP -->|GPIO HIGH/LOW| PUMP
     ESP -->|PWM 50Hz| SERVO
     ESP -->|GPIO| LEDS
-    ESP -->|SPI / I2C| TFT
 
     ESP <==>|"Wi-Fi / MQTT (JSON)"| BROKER
     BROKER <==>|"Pub / Sub"| NODERED
@@ -124,6 +130,8 @@ stateDiagram-v2
     POURING --> DRAWDOWN: đạt target_g
     DRAWDOWN --> DONE: hết nhỏ giọt, LED chớp chậm
     DONE --> TARING: START_BREW
+    ERROR --> TARING: START_BREW
+    TARING --> ERROR: cân không trừ bì được
     BLOOM_POUR --> ERROR: không có dòng chảy / mất cân / nhấc ly
     POURING --> ERROR: không có dòng chảy / mất cân / nhấc ly / quá khối lượng
     BLOOM_POUR --> IDLE: STOP
@@ -150,28 +158,28 @@ stateDiagram-v2
 | **Cơ cấu đảo vòi** | Động cơ Servo MG90S | `GPIO 4` (PWM 50Hz) | Quét biên độ hẹp (`35°–55°`) đều mặt nắp gài phin nhôm ~6.5 cm |
 | **Đèn trạng thái** | LED + trở 220Ω | `GPIO 6` | Sáng: bơm chạy; chớp nhanh: lỗi; chớp chậm: pha xong |
 | **Nút nhấn vật lý** | 2 nút nhấn (nối GND, `INPUT_PULLUP`) | `GPIO 7` (Tare), `GPIO 8` (Stop) | Trừ bì thủ công / dừng khẩn cấp |
-| **Nguồn** | USB cho ESP32 + **nguồn 5V riêng cho bơm** | `5V`, `GND` của ESP32 không nối với nguồn bơm | Cách ly nhiễu mô-tơ khỏi vi điều khiển |
-| **Hiển thị tại chỗ** | Màn hình OLED I2C *(mở rộng)* | `GPIO 20` / `GPIO 21` | Hiển thị khối lượng, thời gian và trạng thái ngay trên máy |
+| **Nguồn** | USB cho ESP32 (kèm cuộn relay và servo) + **nguồn 5V riêng cho bơm** | `GND` nguồn bơm không nối với `GND` của ESP32 | Cách ly nhiễu mô-tơ khỏi vi điều khiển |
 | **Khung cơ khí** | Khung bàn cân (Cách A) & giá đỡ in 3D **PETG** | — | Đặt chung Ly + Phin lên Loadcell 5kg, kẹp ngoài ống silicone, khe cách nhiệt 5 mm |
 
+> Máy không có màn hình và còi: khối lượng, nhiệt độ, giai đoạn pha và thông báo đều xem trên Dashboard, trên máy chỉ có một LED trạng thái.
+>
 > **Đấu relay KY-019:** `S` → `GPIO 3`, `+` → `5V` của ESP32, `-` → `GND` của ESP32. Phía tiếp điểm: `COM` → cực (+) nguồn 5V ngoài, `NO` → cực (+) bơm, `NC` để trống; cực (−) bơm về thẳng cực (−) nguồn ngoài.
 >
-> **Không nối GND của nguồn bơm với GND của ESP32.** Bản trước dùng MOSFET (IRF540N/IRLZ44N) điều tốc PWM nhưng nhiễu chổi than của mô-tơ đi qua dây `GPIO 3`/`GND` làm ESP32-C3 treo giữa lúc bơm chạy (`TASK_WDT`). Chuyển sang relay để tách hẳn hai mạch.
+> **Không nối GND của nguồn bơm với GND của ESP32.** Bản trước dùng MOSFET điều tốc PWM, nguồn bơm phải chung GND với ESP32 và chip hay treo lúc bơm chạy. Nhiễu chổi than của mô-tơ là nguyên nhân bị nghi, nên máy chuyển sang relay để tách hẳn hai mạch.
 
 ![Wiring diagram](assets/wiring_diagram.svg)
 
-### Ảnh chụp phần cứng dự kiến & Mô phỏng Wokwi
-![Wokwi Simulation](assets/wokwi_simulation.jpg)
-<!-- Thêm ảnh chụp linh kiện thực tế vào thư mục assets/ rồi bỏ comment dòng dưới:
-![Hardware Components](assets/hardware_preview.jpg)
+<!-- Thêm ảnh máy thật và ảnh chụp mô phỏng Wokwi vào assets/ rồi bỏ comment:
+![Máy đã ráp](assets/hardware_preview.jpg)
+![Mô phỏng Wokwi](assets/wokwi_simulation.jpg)
 -->
-*(Sơ đồ mạch mô phỏng Wokwi cho ESP32-C3 có sẵn trong [`diagram.json`](diagram.json).)*
+*(Sơ đồ mạch mô phỏng Wokwi cho ESP32-C3 có sẵn trong [`diagram.json`](diagram.json). Trên Wokwi, một LED thay cho relay và bơm.)*
 
 ---
 
 ## 5. Thiết kế Giao thức MQTT (MQTT Topic Architecture)
 
-- **MQTT Broker:** `broker.hivemq.com` (hoặc EMQX Cloud cá nhân), Port `1883` (TCP) / `8883` (TLS).
+- **MQTT Broker:** `broker.hivemq.com`, port `1883` (TCP, không mã hoá). Đổi broker bằng `MQTT_HOST`, `MQTT_PORT` trong `include/secrets.h`; firmware chưa hỗ trợ TLS.
 - **Topic Publish (ESP32-C3-Zero gửi dữ liệu lên Node-RED mỗi 250 ms):**
   - Topic: `phy3640/quang/coffee/telemetry`
   ```json
@@ -229,7 +237,7 @@ stateDiagram-v2
 ├── wokwi/                  # Gói chạy trên Wokwi Web (tự sinh, không sửa tay)
 ├── test/host/              # Test chạy trên máy tính với cân và bơm giả lập (không cần board)
 ├── nodered/flows.json      # Flow Node-RED + Dashboard 2.0
-└── assets/                 # Sơ đồ đấu dây, ảnh phần cứng, ảnh Wokwi
+└── assets/                 # Sơ đồ đấu dây
 ```
 
 1. **Điền Wi-Fi:** chép `include/secrets.example.h` thành `include/secrets.h` rồi điền tên và mật khẩu Wi-Fi 2.4 GHz. File này nằm trong `.gitignore`. Chưa điền thì máy vẫn pha được qua Serial, chỉ không có Dashboard.
@@ -245,7 +253,7 @@ stateDiagram-v2
    - Cài gói dashboard: menu ☰ → *Manage palette* → *Install* → tìm `@flowfuse/node-red-dashboard` (hoặc chạy `npm install @flowfuse/node-red-dashboard` trong thư mục `~/.node-red`).
    - Menu ☰ → *Import* → chọn [`nodered/flows.json`](nodered/flows.json) → **Deploy**, rồi mở `http://localhost:1880/dashboard/coffee`.
    - Đã import bản cũ thì xoá tab *Coffee Brewer* cũ trước, hoặc chọn **Replace** khi Node-RED báo trùng node, để không có hai bộ nút cùng gửi lệnh.
-   - START và TARE tự khoá khi đang pha hoặc khi 5 giây không có dữ liệu từ máy; STOP luôn bấm được. Pha xong hoặc có lỗi thì hiện thông báo giữa màn hình.
+   - START và TARE tự khoá khi đang pha hoặc khi 5 giây không có dữ liệu từ máy; STOP luôn bấm được. Pha xong hoặc có lỗi thì Dashboard hiện thông báo.
    - Dashboard 2.0 chỉ dùng **một** `ui-base`. Nếu máy đã có sẵn một dashboard khác, sau khi import hãy xoá node `Coffee Brewer Dashboard` trong tab *Configuration nodes* và cho trang `Máy Pha Cà Phê` dùng `ui-base` có sẵn.
 5. **Đổi topic:** broker công cộng không có mật khẩu, ai biết topic cũng gửi được lệnh START/STOP. Nên đặt `TOPIC_PREFIX` riêng trong `include/secrets.h` và đổi giống vậy trong flow Node-RED, hoặc dùng broker riêng có mật khẩu (`MQTT_HOST`, `MQTT_USER`, `MQTT_PASS`).
 
@@ -268,9 +276,9 @@ Mở `pio device monitor` (115200 baud), gõ `HELP`. Các lệnh:
 | `PUMP <giây>` | Bật relay bơm, tối đa 10 giây, `STOP` để dừng |
 | `SERVO <độ>` | Quay servo tới góc 0–180 |
 | `HANG` | Giả lập chip treo (bơm tắt) để thử watchdog và pha tiếp |
-| `START` / `STOP` | Pha với công thức gần nhất / dừng ngay |
+| `START` / `STOP` | Pha với công thức gần nhất (vừa cấp điện thì là 22 g bột, **88 g nước**) / dừng ngay |
 
-**Lần chạy đầu với nước nguội:** `STATUS` (cân và nhiệt độ phải OK) → `PUMP 3` khi vòi hứng ra cốc riêng → đặt ly và phin không có bột lên cân → `START`, để tay sẵn ở nút STOP.
+**Lần chạy đầu với nước nguội:** `STATUS` (cân và nhiệt độ phải OK) → `PUMP 3` khi vòi hứng ra cốc riêng → đặt ly và phin không có bột lên cân → nhập lượng bột nhỏ (ví dụ 9 g) trên Dashboard rồi bấm **START**, để tay sẵn ở nút STOP.
 
 ### Kiểm thử tự động
 `test/host/test_brew.cpp` chạy nguyên `src/main.cpp` trên máy tính với cân, bơm và đồng hồ giả lập: pha trọn mẻ ở nhiều lưu lượng bơm, các lỗi phải ngắt bơm, chỉnh cân, treo chip rồi pha tiếp, nhiễu trên chân DT của HX711. Lệnh biên dịch ghi ở đầu file.
@@ -301,4 +309,4 @@ Hệ số mặc định `377.05` đo trên loadcell thật với vật chuẩn 2
 2. Avia Semiconductor, *HX711 24-Bit Analog-to-Digital Converter (ADC) for Weigh Scales Datasheet*.
 3. Maxim Integrated, *DS18B20 Programmable Resolution 1-Wire Digital Thermometer Datasheet*.
 4. [PlatformIO Documentation – Espressif 32 Platform](https://docs.platformio.org/en/latest/platforms/espressif32.html)
-5. [Node-RED Dashboard Documentation](https://flows.nodered.org/node/node-red-dashboard)
+5. [FlowFuse Node-RED Dashboard 2.0](https://flows.nodered.org/node/@flowfuse/node-red-dashboard)
