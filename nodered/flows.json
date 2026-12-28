@@ -99,7 +99,7 @@
     "type": "ui-group",
     "name": "Điều khiển pha",
     "page": "ui_page_coffee",
-    "width": 4,
+    "width": 6,
     "height": 1,
     "order": 1,
     "showTitle": true,
@@ -113,7 +113,7 @@
     "type": "ui-group",
     "name": "Trạng thái & Nhiệt độ",
     "page": "ui_page_coffee",
-    "width": 4,
+    "width": 6,
     "height": 1,
     "order": 2,
     "showTitle": true,
@@ -125,11 +125,25 @@
   {
     "id": "ui_grp_coffee_chart",
     "type": "ui-group",
-    "name": "Đường cong chiết xuất (Extraction Curve)",
+    "name": "Đường cong chiết xuất",
     "page": "ui_page_coffee",
-    "width": 8,
+    "width": 12,
     "height": 1,
     "order": 3,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "ui_grp_coffee_cal",
+    "type": "ui-group",
+    "name": "Chỉnh cân",
+    "page": "ui_page_coffee",
+    "width": 12,
+    "height": 1,
+    "order": 4,
     "showTitle": true,
     "className": "",
     "visible": "true",
@@ -152,7 +166,8 @@
     "y": 100,
     "wires": [
       [
-        "fnSplit"
+        "fnSplit",
+        "trgStale"
       ]
     ]
   },
@@ -161,8 +176,8 @@
     "type": "function",
     "z": "tab1",
     "name": "Split telemetry",
-    "func": "const d = msg.payload;\nif (typeof d !== 'object' || d === null) return null;\nconst warn = (d.temp_ok === false) ? ' ⚠️ [Nước chưa đạt 88-95°C]' : ' ✅ [Nhiệt độ chuẩn]';\nreturn [\n  { payload: d.weight_g, topic: 'Khối lượng (g)' },\n  { payload: d.flow_rate_gps, topic: 'Lưu lượng (g/s)' },\n  { payload: (typeof d.water_temp_c === 'number') ? d.water_temp_c : 0 },\n  { payload: (d.state || 'IDLE') + ' | ' + (d.recipe || '') + ' | ' + (d.elapsed_s || 0) + 's' },\n  { payload: (d.message || '') + warn }\n];",
-    "outputs": 5,
+    "func": "const d = msg.payload;\nif (typeof d !== 'object' || d === null) return null;\nconst NAMES = {\n  IDLE: 'Sẵn sàng', TARING: 'Đang trừ bì', BLOOM_POUR: 'Bơm nước ủ', BLOOM_REST: 'Đang ủ cà phê',\n  POURING: 'Rót nước chính', DRAWDOWN: 'Chờ nhỏ giọt', DONE: 'Hoàn tất', ERROR: 'LỖI'\n};\nconst RECIPES = { Phin_Sua_Da: 'Phin Sữa Đá', Phin_Den_Da: 'Phin Đen Đá', Phin_Den_Nong: 'Phin Đen Nóng' };\nconst state = d.state || 'IDLE';\nconst prev = context.get('state');\ncontext.set('state', state);\nconst brewing = !['IDLE', 'DONE', 'ERROR'].includes(state);\n\n// Biểu đồ chỉ vẽ trong lúc pha, mẻ mới thì xoá mẻ cũ\nlet w = null, f = null;\nif (brewing) {\n  w = [{ payload: d.weight_g, topic: 'Khối lượng (g)' }];\n  f = [{ payload: d.flow_rate_gps, topic: 'Lưu lượng (g/s)' }];\n  if (state === 'TARING' && prev !== 'TARING') {\n    w.unshift({ payload: [] });\n    f.unshift({ payload: [] });\n  }\n}\n\nconst hasTemp = typeof d.water_temp_c === 'number';\nconst temp = !hasTemp ? '❌ Không có dữ liệu cảm biến'\n  : d.temp_ok === true ? '✅ Chuẩn (88-95°C)'\n  : '⚠️ ' + d.water_temp_c + '°C, ngoài khoảng 88-95°C';\n\nlet stage = NAMES[state] || state;\nif (brewing) stage += ' | ' + (RECIPES[d.recipe] || d.recipe || '') + ' | ' + (d.elapsed_s || 0) + 's';\nif (d.pump_on) stage += ' 💧';\n\nconst weight = d.scale_ok === false ? '❌ Cân không phản hồi'\n  : Number(d.weight_g).toFixed(1) + ' g' + (brewing ? ' / ' + d.target_g + ' g' : '');\n\n// Máy không có còi nên báo pha xong và lỗi bằng thông báo trên màn hình\nlet note = null;\nif (prev && prev !== state) {\n  if (state === 'DONE') note = { payload: '☕ Cà phê đã sẵn sàng!' };\n  if (state === 'ERROR') note = { payload: '❌ ' + (d.message || 'Máy báo lỗi') };\n}\n\n// Kết quả chỉnh cân\nconst seq = d.cal_seq || 0;\nif (context.get('calSeq') !== undefined && seq !== context.get('calSeq') && seq > 0) note = { payload: '⚖️ ' + d.message };\ncontext.set('calSeq', seq);\n\nreturn [\n  w, f,\n  { payload: hasTemp ? d.water_temp_c : 0 },\n  { payload: stage },\n  { payload: d.message || '' },\n  { payload: temp },\n  { payload: weight },\n  note,\n  { payload: brewing ? 'brewing' : 'ready' },\n  { payload: d.cal_factor === undefined ? '— (cần firmware mới)' : String(d.cal_factor) }\n];",
+    "outputs": 10,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
@@ -184,6 +199,21 @@
       ],
       [
         "txMsg"
+      ],
+      [
+        "txTemp"
+      ],
+      [
+        "txWeight"
+      ],
+      [
+        "uiNotify"
+      ],
+      [
+        "fnStatus"
+      ],
+      [
+        "txCal"
       ]
     ]
   },
@@ -193,7 +223,7 @@
     "z": "tab1",
     "group": "ui_grp_coffee_chart",
     "name": "Tổng khối lượng (g)",
-    "label": "Tổng khối lượng nước chiết xuất (g)",
+    "label": "Khối lượng nước (g)",
     "order": 1,
     "chartType": "line",
     "category": "",
@@ -215,8 +245,8 @@
     "stackSeries": false,
     "pointShape": "circle",
     "pointRadius": "1",
-    "showLegend": true,
-    "removeOlder": "5",
+    "showLegend": false,
+    "removeOlder": "15",
     "removeOlderUnit": "60",
     "removeOlderPoints": "",
     "colors": [
@@ -224,8 +254,8 @@
       "#aec7e8",
       "#ff7f0e"
     ],
-    "width": 8,
-    "height": 4,
+    "width": 6,
+    "height": 5,
     "className": "",
     "interpolation": "linear",
     "x": 590,
@@ -240,7 +270,7 @@
     "z": "tab1",
     "group": "ui_grp_coffee_chart",
     "name": "Tốc độ dòng chảy (g/s)",
-    "label": "Tốc độ dòng chảy tức thời (g/s)",
+    "label": "Lưu lượng (g/s)",
     "order": 2,
     "chartType": "line",
     "category": "",
@@ -257,13 +287,13 @@
     "yAxisProperty": "payload",
     "yAxisPropertyType": "msg",
     "ymin": "0",
-    "ymax": "4",
+    "ymax": "8",
     "action": "append",
     "stackSeries": false,
     "pointShape": "circle",
     "pointRadius": "1",
-    "showLegend": true,
-    "removeOlder": "5",
+    "showLegend": false,
+    "removeOlder": "15",
     "removeOlderUnit": "60",
     "removeOlderPoints": "",
     "colors": [
@@ -271,8 +301,8 @@
       "#2ca02c",
       "#d62728"
     ],
-    "width": 8,
-    "height": 4,
+    "width": 6,
+    "height": 5,
     "className": "",
     "interpolation": "linear",
     "x": 590,
@@ -290,7 +320,7 @@
     "order": 1,
     "value": "payload",
     "valueType": "msg",
-    "width": 4,
+    "width": 6,
     "height": 3,
     "gtype": "gauge-half",
     "gstyle": "needle",
@@ -340,9 +370,9 @@
     "type": "ui-text",
     "z": "tab1",
     "group": "ui_grp_coffee_stat",
-    "order": 2,
-    "width": 4,
-    "height": 2,
+    "order": 3,
+    "width": 6,
+    "height": 1,
     "name": "Trạng thái",
     "label": "Giai đoạn pha:",
     "format": "{{msg.payload}}",
@@ -351,7 +381,7 @@
     "font": "Arial,Arial,Helvetica,sans-serif",
     "fontSize": "18",
     "color": "#1976d2",
-    "wrapText": false,
+    "wrapText": true,
     "className": "",
     "value": "payload",
     "valueType": "msg",
@@ -364,9 +394,9 @@
     "type": "ui-text",
     "z": "tab1",
     "group": "ui_grp_coffee_stat",
-    "order": 3,
-    "width": 4,
-    "height": 2,
+    "order": 6,
+    "width": 6,
+    "height": 1,
     "name": "Thông báo",
     "label": "Thông báo:",
     "format": "{{msg.payload}}",
@@ -375,13 +405,133 @@
     "font": "Arial,Arial,Helvetica,sans-serif",
     "fontSize": "16",
     "color": "#e65100",
-    "wrapText": false,
+    "wrapText": true,
     "className": "",
     "value": "payload",
     "valueType": "msg",
     "x": 590,
     "y": 300,
     "wires": []
+  },
+  {
+    "id": "txTemp",
+    "type": "ui-text",
+    "z": "tab1",
+    "group": "ui_grp_coffee_stat",
+    "order": 2,
+    "width": 6,
+    "height": 1,
+    "name": "Nhiệt độ",
+    "label": "Nhiệt độ nước:",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": true,
+    "font": "Arial,Arial,Helvetica,sans-serif",
+    "fontSize": "16",
+    "color": "#455a64",
+    "wrapText": true,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 590,
+    "y": 330,
+    "wires": []
+  },
+  {
+    "id": "txWeight",
+    "type": "ui-text",
+    "z": "tab1",
+    "group": "ui_grp_coffee_stat",
+    "order": 4,
+    "width": 6,
+    "height": 1,
+    "name": "Khối lượng",
+    "label": "Khối lượng:",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": true,
+    "font": "Arial,Arial,Helvetica,sans-serif",
+    "fontSize": "16",
+    "color": "#1976d2",
+    "wrapText": true,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 590,
+    "y": 360,
+    "wires": []
+  },
+  {
+    "id": "uiNotify",
+    "type": "ui-notification",
+    "z": "tab1",
+    "ui": "coffee_ui_base",
+    "position": "center center",
+    "colorDefault": true,
+    "color": "#000000",
+    "displayTime": "10",
+    "showCountdown": true,
+    "outputs": 0,
+    "allowDismiss": true,
+    "dismissText": "Đóng",
+    "allowConfirm": false,
+    "confirmText": "",
+    "raw": false,
+    "className": "",
+    "name": "Báo xong / lỗi",
+    "x": 590,
+    "y": 390,
+    "wires": []
+  },
+  {
+    "id": "trgStale",
+    "type": "trigger",
+    "z": "tab1",
+    "name": "5s không có dữ liệu",
+    "op1": "",
+    "op2": "offline",
+    "op1type": "nul",
+    "op2type": "str",
+    "duration": "5",
+    "extend": true,
+    "overrideDelay": false,
+    "units": "s",
+    "reset": "",
+    "bytopic": "all",
+    "topic": "topic",
+    "outputs": 1,
+    "x": 130,
+    "y": 420,
+    "wires": [
+      [
+        "fnStatus"
+      ]
+    ]
+  },
+  {
+    "id": "injDefault",
+    "type": "inject",
+    "z": "tab1",
+    "name": "Công thức mặc định",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "Phin_Sua_Da",
+    "payloadType": "str",
+    "x": 140,
+    "y": 220,
+    "wires": [
+      [
+        "ddRecipe"
+      ]
+    ]
   },
   {
     "id": "ddRecipe",
@@ -392,7 +542,7 @@
     "label": "Công thức pha:",
     "tooltip": "Chọn công thức pha cà phê",
     "order": 1,
-    "width": 4,
+    "width": 6,
     "height": 1,
     "passthru": true,
     "multiple": false,
@@ -401,15 +551,15 @@
     "options": [
       {
         "value": "Phin_Sua_Da",
-        "label": "Phin Đậm / Sữa Đá (22g bột – 88g nước, 1:4)"
+        "label": "Phin Đậm / Sữa Đá (1:4)"
       },
       {
         "value": "Phin_Den_Da",
-        "label": "Phin Đen Đá (20g bột – 90g nước, 1:4.5)"
+        "label": "Phin Đen Đá (1:4.5)"
       },
       {
         "value": "Phin_Den_Nong",
-        "label": "Phin Đen Nóng Dịu (18g bột – 108g nước, 1:6)"
+        "label": "Phin Đen Nóng Dịu (1:6)"
       }
     ],
     "payload": "",
@@ -429,17 +579,135 @@
     "type": "function",
     "z": "tab1",
     "name": "Store recipe",
-    "func": "flow.set(\"selected_recipe\", msg.payload);\nreturn null;",
+    "func": "flow.set(\"selected_recipe\", msg.payload);\nreturn {};",
     "outputs": 1,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
     "libs": [],
     "x": 340,
+    "y": 240,
+    "wires": [
+      [
+        "fnPlan"
+      ]
+    ]
+  },
+  {
+    "id": "injDose",
+    "type": "inject",
+    "z": "tab1",
+    "name": "Lượng bột mặc định",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "14",
+    "payloadType": "num",
+    "x": 140,
+    "y": 200,
+    "wires": [
+      [
+        "inDose"
+      ]
+    ]
+  },
+  {
+    "id": "inDose",
+    "type": "ui-text-input",
+    "z": "tab1",
+    "group": "ui_grp_coffee_ctl",
+    "name": "Số gam bột",
+    "label": "Lượng bột (g)",
+    "order": 2,
+    "width": 6,
+    "height": 1,
+    "topic": "topic",
+    "topicType": "msg",
+    "mode": "number",
+    "tooltip": "",
+    "delay": 300,
+    "passthru": true,
+    "sendOnDelay": true,
+    "sendOnBlur": true,
+    "sendOnEnter": true,
+    "className": "",
+    "clearable": false,
+    "x": 140,
+    "y": 280,
+    "wires": [
+      [
+        "fnDose"
+      ]
+    ]
+  },
+  {
+    "id": "fnDose",
+    "type": "function",
+    "z": "tab1",
+    "name": "Nhớ lượng bột",
+    "func": "flow.set(\"dose_g\", Number(msg.payload));\nreturn {};",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 340,
+    "y": 280,
+    "wires": [
+      [
+        "fnPlan"
+      ]
+    ]
+  },
+  {
+    "id": "fnPlan",
+    "type": "function",
+    "z": "tab1",
+    "name": "Tính lượng nước",
+    "func": "// Tính công thức từ lượng bột: nước = bột x tỷ lệ, nước ủ = bột x hệ số ủ\nconst RECIPES = {\n  Phin_Sua_Da:   { ratio: 4.0, bloom: 1.3, bloom_time_s: 40, drawdown_time_s: 240 },\n  Phin_Den_Da:   { ratio: 4.5, bloom: 1.3, bloom_time_s: 35, drawdown_time_s: 240 },\n  Phin_Den_Nong: { ratio: 6.0, bloom: 1.4, bloom_time_s: 40, drawdown_time_s: 270 }\n};\nconst MAX_WATER_G = 130;  // bằng MAX_SAFE_WATER_G trong firmware\nconst name = flow.get(\"selected_recipe\") || \"Phin_Sua_Da\";\nconst r = RECIPES[name];\nconst dose = flow.get(\"dose_g\");\nflow.set(\"plan\", null);\nif (!r || !(dose >= 8 && dose <= 30)) return { payload: \"❌ Nhập lượng bột từ 8 đến 30 g\" };\nconst water = Math.round(dose * r.ratio * 10) / 10;\nif (water > MAX_WATER_G) return { payload: \"❌ \" + water + \" g nước, vượt mức an toàn \" + MAX_WATER_G + \" g\" };\nconst bloom = Math.round(dose * r.bloom);\nflow.set(\"plan\", {\n  action: \"START_BREW\", recipe_name: name, coffee_dose_g: dose, ratio: r.ratio,\n  bloom_water_g: bloom, bloom_time_s: r.bloom_time_s, drawdown_time_s: r.drawdown_time_s\n});\nreturn { payload: dose + \" g bột → ủ \" + bloom + \" g, tổng \" + water + \" g nước\" };",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 520,
     "y": 260,
     "wires": [
-      []
+      [
+        "txPlan"
+      ]
     ]
+  },
+  {
+    "id": "txPlan",
+    "type": "ui-text",
+    "z": "tab1",
+    "group": "ui_grp_coffee_ctl",
+    "order": 3,
+    "width": 6,
+    "height": 1,
+    "name": "Lượng nước sẽ bơm",
+    "label": "Sẽ pha:",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": true,
+    "font": "Arial,Arial,Helvetica,sans-serif",
+    "fontSize": "16",
+    "color": "#2e7d32",
+    "wrapText": true,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 720,
+    "y": 260,
+    "wires": []
   },
   {
     "id": "btnStart",
@@ -447,14 +715,12 @@
     "z": "tab1",
     "group": "ui_grp_coffee_ctl",
     "name": "Start",
-    "label": "▶ BẮT ĐẦU PHA (START)",
-    "order": 2,
-    "width": 4,
+    "label": "BẮT ĐẦU PHA (START)",
+    "order": 4,
+    "width": 6,
     "height": 1,
     "emulateClick": false,
     "tooltip": "",
-    "color": "#ffffff",
-    "bgcolor": "#2e7d32",
     "className": "",
     "icon": "mdi-play",
     "iconPosition": "left",
@@ -468,15 +734,18 @@
       [
         "fnStart"
       ]
-    ]
+    ],
+    "buttonColor": "#2e7d32",
+    "textColor": "#ffffff",
+    "iconColor": "#ffffff"
   },
   {
     "id": "fnStart",
     "type": "function",
     "z": "tab1",
     "name": "Build START_BREW",
-    "func": "const r = flow.get(\"selected_recipe\") || \"Phin_Sua_Da\";\nlet cmd = {\n  action: \"START_BREW\",\n  recipe_name: \"Phin_Sua_Da\",\n  coffee_dose_g: 22.0,\n  ratio: 4.0,\n  bloom_water_g: 28.0,\n  bloom_time_s: 40,\n  drawdown_time_s: 240\n};\nif (r === \"Phin_Den_Da\") {\n  cmd = {\n    action: \"START_BREW\",\n    recipe_name: \"Phin_Den_Da\",\n    coffee_dose_g: 20.0,\n    ratio: 4.5,\n    bloom_water_g: 25.0,\n    bloom_time_s: 35,\n    drawdown_time_s: 240\n  };\n} else if (r === \"Phin_Den_Nong\") {\n  cmd = {\n    action: \"START_BREW\",\n    recipe_name: \"Phin_Den_Nong\",\n    coffee_dose_g: 18.0,\n    ratio: 6.0,\n    bloom_water_g: 25.0,\n    bloom_time_s: 40,\n    drawdown_time_s: 270\n  };\n}\nreturn { payload: cmd };",
-    "outputs": 1,
+    "func": "const plan = flow.get(\"plan\");\nif (!plan) return [null, { payload: \"❌ Chưa pha được: kiểm tra lại lượng bột\" }];\nreturn [{ payload: plan }, null];",
+    "outputs": 2,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
@@ -486,6 +755,9 @@
     "wires": [
       [
         "mqttOut"
+      ],
+      [
+        "uiNotify"
       ]
     ]
   },
@@ -495,14 +767,12 @@
     "z": "tab1",
     "group": "ui_grp_coffee_ctl",
     "name": "Stop",
-    "label": "⏹ DỪNG KHẨN CẤP (STOP)",
-    "order": 3,
-    "width": 4,
-    "height": 1,
+    "label": "DỪNG KHẨN CẤP (STOP)",
+    "order": 5,
+    "width": 6,
+    "height": 2,
     "emulateClick": false,
     "tooltip": "",
-    "color": "#ffffff",
-    "bgcolor": "#c62828",
     "className": "",
     "icon": "mdi-stop",
     "iconPosition": "left",
@@ -516,7 +786,10 @@
       [
         "fnStop"
       ]
-    ]
+    ],
+    "buttonColor": "#c62828",
+    "textColor": "#ffffff",
+    "iconColor": "#ffffff"
   },
   {
     "id": "fnStop",
@@ -543,14 +816,12 @@
     "z": "tab1",
     "group": "ui_grp_coffee_ctl",
     "name": "Tare",
-    "label": "⚖ TRỪ BÌ CÂN (TARE)",
-    "order": 4,
-    "width": 4,
+    "label": "TRỪ BÌ CÂN (TARE)",
+    "order": 6,
+    "width": 6,
     "height": 1,
     "emulateClick": false,
     "tooltip": "",
-    "color": "#ffffff",
-    "bgcolor": "#1565c0",
     "className": "",
     "icon": "mdi-scale",
     "iconPosition": "left",
@@ -564,7 +835,10 @@
       [
         "fnTare"
       ]
-    ]
+    ],
+    "buttonColor": "#1565c0",
+    "textColor": "#ffffff",
+    "iconColor": "#ffffff"
   },
   {
     "id": "fnTare",
@@ -601,6 +875,275 @@
     "broker": "broker",
     "x": 600,
     "y": 380,
+    "wires": []
+  },
+  {
+    "id": "mqttStatus",
+    "type": "mqtt in",
+    "z": "tab1",
+    "name": "status",
+    "topic": "phy3640/quang/coffee/status",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "x": 100,
+    "y": 460,
+    "wires": [
+      [
+        "fnStatus"
+      ]
+    ]
+  },
+  {
+    "id": "fnStatus",
+    "type": "function",
+    "z": "tab1",
+    "name": "Trạng thái thiết bị",
+    "func": "// Vào: 'brewing' | 'ready' (từ telemetry), 'offline' (5s im lặng hoặc Last Will), 'online' (từ topic status)\nconst s = msg.payload;\nif (s === 'online') return null;  // chờ telemetry thật rồi mới báo kết nối\nif (context.get('last') === s) return null;\ncontext.set('last', s);\nconst offline = s === 'offline';\nreturn [\n  { payload: offline ? '🔴 Mất kết nối' : '🟢 Đang kết nối' },\n  { enabled: s === 'ready' },                       // khoá START và TARE khi đang pha hoặc mất máy\n  offline ? { payload: '— (không có dữ liệu)' } : null\n];",
+    "outputs": 3,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 440,
+    "wires": [
+      [
+        "txDevice"
+      ],
+      [
+        "btnStart",
+        "btnTare",
+        "btnCal",
+        "btnCalReset"
+      ],
+      [
+        "txState",
+        "txWeight",
+        "txTemp"
+      ]
+    ]
+  },
+  {
+    "id": "txDevice",
+    "type": "ui-text",
+    "z": "tab1",
+    "group": "ui_grp_coffee_stat",
+    "order": 7,
+    "width": 6,
+    "height": 1,
+    "name": "Thiết bị",
+    "label": "Máy pha:",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": true,
+    "font": "Arial,Arial,Helvetica,sans-serif",
+    "fontSize": "16",
+    "color": "#e65100",
+    "wrapText": false,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 590,
+    "y": 360,
+    "wires": []
+  },
+  {
+    "id": "txCalHelp",
+    "type": "ui-text",
+    "z": "tab1",
+    "group": "ui_grp_coffee_cal",
+    "order": 1,
+    "width": 12,
+    "height": 1,
+    "name": "Hướng dẫn chỉnh cân",
+    "label": "1. Để cân trống, bấm TARE.  2. Đặt vật chuẩn 200-500 g, chờ số đứng yên.  3. Nhập số gam rồi bấm Lưu.",
+    "format": "",
+    "layout": "row-left",
+    "style": true,
+    "font": "Arial,Arial,Helvetica,sans-serif",
+    "fontSize": "14",
+    "color": "#455a64",
+    "wrapText": true,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 600,
+    "y": 520,
+    "wires": []
+  },
+  {
+    "id": "inCal",
+    "type": "ui-text-input",
+    "z": "tab1",
+    "group": "ui_grp_coffee_cal",
+    "name": "Vật chuẩn (g)",
+    "label": "Khối lượng vật chuẩn (g)",
+    "order": 2,
+    "width": 4,
+    "height": 1,
+    "topic": "topic",
+    "topicType": "msg",
+    "mode": "number",
+    "tooltip": "",
+    "delay": 300,
+    "passthru": false,
+    "sendOnDelay": true,
+    "sendOnBlur": true,
+    "sendOnEnter": true,
+    "className": "",
+    "clearable": false,
+    "x": 140,
+    "y": 520,
+    "wires": [
+      [
+        "fnCalStore"
+      ]
+    ]
+  },
+  {
+    "id": "fnCalStore",
+    "type": "function",
+    "z": "tab1",
+    "name": "Nhớ số gam",
+    "func": "flow.set(\"cal_g\", Number(msg.payload));\nreturn null;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 350,
+    "y": 520,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "btnCal",
+    "type": "ui-button",
+    "z": "tab1",
+    "group": "ui_grp_coffee_cal",
+    "name": "Lưu hiệu chuẩn",
+    "label": "LƯU HIỆU CHUẨN",
+    "order": 3,
+    "width": 4,
+    "height": 1,
+    "emulateClick": false,
+    "tooltip": "",
+    "className": "",
+    "icon": "mdi-content-save",
+    "iconPosition": "left",
+    "payload": "cal",
+    "payloadType": "str",
+    "topic": "topic",
+    "topicType": "msg",
+    "x": 140,
+    "y": 560,
+    "wires": [
+      [
+        "fnCal"
+      ]
+    ],
+    "buttonColor": "#1565c0",
+    "textColor": "#ffffff",
+    "iconColor": "#ffffff"
+  },
+  {
+    "id": "fnCal",
+    "type": "function",
+    "z": "tab1",
+    "name": "CALIBRATE",
+    "func": "const g = flow.get(\"cal_g\");\nif (!(g >= 20 && g <= 5000)) return [null, { payload: '⚖️ Nhập khối lượng vật chuẩn từ 20 đến 5000 g trước' }];\nreturn [{ payload: { action: \"CALIBRATE\", known_g: g } }, null];",
+    "outputs": 2,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 350,
+    "y": 560,
+    "wires": [
+      [
+        "mqttOut"
+      ],
+      [
+        "uiNotify"
+      ]
+    ]
+  },
+  {
+    "id": "btnCalReset",
+    "type": "ui-button",
+    "z": "tab1",
+    "group": "ui_grp_coffee_cal",
+    "name": "Về mặc định",
+    "label": "VỀ HỆ SỐ MẶC ĐỊNH",
+    "order": 4,
+    "width": 4,
+    "height": 1,
+    "emulateClick": false,
+    "tooltip": "",
+    "className": "",
+    "icon": "mdi-restore",
+    "iconPosition": "left",
+    "payload": "reset",
+    "payloadType": "str",
+    "topic": "topic",
+    "topicType": "msg",
+    "x": 140,
+    "y": 600,
+    "wires": [
+      [
+        "fnCalReset"
+      ]
+    ],
+    "buttonColor": "#757575",
+    "textColor": "#ffffff",
+    "iconColor": "#ffffff"
+  },
+  {
+    "id": "fnCalReset",
+    "type": "function",
+    "z": "tab1",
+    "name": "CAL_RESET",
+    "func": "return { payload: { action: \"CAL_RESET\" } };",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 350,
+    "y": 600,
+    "wires": [
+      [
+        "mqttOut"
+      ]
+    ]
+  },
+  {
+    "id": "txCal",
+    "type": "ui-text",
+    "z": "tab1",
+    "group": "ui_grp_coffee_cal",
+    "order": 5,
+    "width": 12,
+    "height": 1,
+    "name": "Hệ số cân",
+    "label": "Hệ số đang dùng:",
+    "format": "{{msg.payload}}",
+    "layout": "row-left",
+    "style": true,
+    "font": "Arial,Arial,Helvetica,sans-serif",
+    "fontSize": "16",
+    "color": "#455a64",
+    "wrapText": true,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 590,
+    "y": 560,
     "wires": []
   }
 ]
