@@ -551,15 +551,15 @@
     "options": [
       {
         "value": "Phin_Sua_Da",
-        "label": "Phin Đậm / Sữa Đá (22g bột – 88g nước, 1:4)"
+        "label": "Phin Đậm / Sữa Đá (1:4)"
       },
       {
         "value": "Phin_Den_Da",
-        "label": "Phin Đen Đá (20g bột – 90g nước, 1:4.5)"
+        "label": "Phin Đen Đá (1:4.5)"
       },
       {
         "value": "Phin_Den_Nong",
-        "label": "Phin Đen Nóng Dịu (18g bột – 108g nước, 1:6)"
+        "label": "Phin Đen Nóng Dịu (1:6)"
       }
     ],
     "payload": "",
@@ -579,17 +579,135 @@
     "type": "function",
     "z": "tab1",
     "name": "Store recipe",
-    "func": "flow.set(\"selected_recipe\", msg.payload);\nreturn null;",
+    "func": "flow.set(\"selected_recipe\", msg.payload);\nreturn {};",
     "outputs": 1,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
     "libs": [],
     "x": 340,
+    "y": 240,
+    "wires": [
+      [
+        "fnPlan"
+      ]
+    ]
+  },
+  {
+    "id": "injDose",
+    "type": "inject",
+    "z": "tab1",
+    "name": "Lượng bột mặc định",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "14",
+    "payloadType": "num",
+    "x": 140,
+    "y": 200,
+    "wires": [
+      [
+        "inDose"
+      ]
+    ]
+  },
+  {
+    "id": "inDose",
+    "type": "ui-text-input",
+    "z": "tab1",
+    "group": "ui_grp_coffee_ctl",
+    "name": "Số gam bột",
+    "label": "Lượng bột (g)",
+    "order": 2,
+    "width": 6,
+    "height": 1,
+    "topic": "topic",
+    "topicType": "msg",
+    "mode": "number",
+    "tooltip": "",
+    "delay": 300,
+    "passthru": true,
+    "sendOnDelay": true,
+    "sendOnBlur": true,
+    "sendOnEnter": true,
+    "className": "",
+    "clearable": false,
+    "x": 140,
+    "y": 280,
+    "wires": [
+      [
+        "fnDose"
+      ]
+    ]
+  },
+  {
+    "id": "fnDose",
+    "type": "function",
+    "z": "tab1",
+    "name": "Nhớ lượng bột",
+    "func": "flow.set(\"dose_g\", Number(msg.payload));\nreturn {};",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 340,
+    "y": 280,
+    "wires": [
+      [
+        "fnPlan"
+      ]
+    ]
+  },
+  {
+    "id": "fnPlan",
+    "type": "function",
+    "z": "tab1",
+    "name": "Tính lượng nước",
+    "func": "// Tính công thức từ lượng bột: nước = bột x tỷ lệ, nước ủ = bột x hệ số ủ\nconst RECIPES = {\n  Phin_Sua_Da:   { ratio: 4.0, bloom: 1.3, bloom_time_s: 40, drawdown_time_s: 240 },\n  Phin_Den_Da:   { ratio: 4.5, bloom: 1.3, bloom_time_s: 35, drawdown_time_s: 240 },\n  Phin_Den_Nong: { ratio: 6.0, bloom: 1.4, bloom_time_s: 40, drawdown_time_s: 270 }\n};\nconst MAX_WATER_G = 130;  // bằng MAX_SAFE_WATER_G trong firmware\nconst name = flow.get(\"selected_recipe\") || \"Phin_Sua_Da\";\nconst r = RECIPES[name];\nconst dose = flow.get(\"dose_g\");\nflow.set(\"plan\", null);\nif (!r || !(dose >= 8 && dose <= 30)) return { payload: \"❌ Nhập lượng bột từ 8 đến 30 g\" };\nconst water = Math.round(dose * r.ratio * 10) / 10;\nif (water > MAX_WATER_G) return { payload: \"❌ \" + water + \" g nước, vượt mức an toàn \" + MAX_WATER_G + \" g\" };\nconst bloom = Math.round(dose * r.bloom);\nflow.set(\"plan\", {\n  action: \"START_BREW\", recipe_name: name, coffee_dose_g: dose, ratio: r.ratio,\n  bloom_water_g: bloom, bloom_time_s: r.bloom_time_s, drawdown_time_s: r.drawdown_time_s\n});\nreturn { payload: dose + \" g bột → ủ \" + bloom + \" g, tổng \" + water + \" g nước\" };",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 520,
     "y": 260,
     "wires": [
-      []
+      [
+        "txPlan"
+      ]
     ]
+  },
+  {
+    "id": "txPlan",
+    "type": "ui-text",
+    "z": "tab1",
+    "group": "ui_grp_coffee_ctl",
+    "order": 3,
+    "width": 6,
+    "height": 1,
+    "name": "Lượng nước sẽ bơm",
+    "label": "Sẽ pha:",
+    "format": "{{msg.payload}}",
+    "layout": "row-spread",
+    "style": true,
+    "font": "Arial,Arial,Helvetica,sans-serif",
+    "fontSize": "16",
+    "color": "#2e7d32",
+    "wrapText": true,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 720,
+    "y": 260,
+    "wires": []
   },
   {
     "id": "btnStart",
@@ -598,7 +716,7 @@
     "group": "ui_grp_coffee_ctl",
     "name": "Start",
     "label": "BẮT ĐẦU PHA (START)",
-    "order": 2,
+    "order": 4,
     "width": 6,
     "height": 1,
     "emulateClick": false,
@@ -626,8 +744,8 @@
     "type": "function",
     "z": "tab1",
     "name": "Build START_BREW",
-    "func": "const r = flow.get(\"selected_recipe\") || \"Phin_Sua_Da\";\nlet cmd = {\n  action: \"START_BREW\",\n  recipe_name: \"Phin_Sua_Da\",\n  coffee_dose_g: 22.0,\n  ratio: 4.0,\n  bloom_water_g: 28.0,\n  bloom_time_s: 40,\n  drawdown_time_s: 240\n};\nif (r === \"Phin_Den_Da\") {\n  cmd = {\n    action: \"START_BREW\",\n    recipe_name: \"Phin_Den_Da\",\n    coffee_dose_g: 20.0,\n    ratio: 4.5,\n    bloom_water_g: 25.0,\n    bloom_time_s: 35,\n    drawdown_time_s: 240\n  };\n} else if (r === \"Phin_Den_Nong\") {\n  cmd = {\n    action: \"START_BREW\",\n    recipe_name: \"Phin_Den_Nong\",\n    coffee_dose_g: 18.0,\n    ratio: 6.0,\n    bloom_water_g: 25.0,\n    bloom_time_s: 40,\n    drawdown_time_s: 270\n  };\n}\nreturn { payload: cmd };",
-    "outputs": 1,
+    "func": "const plan = flow.get(\"plan\");\nif (!plan) return [null, { payload: \"❌ Chưa pha được: kiểm tra lại lượng bột\" }];\nreturn [{ payload: plan }, null];",
+    "outputs": 2,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
@@ -637,6 +755,9 @@
     "wires": [
       [
         "mqttOut"
+      ],
+      [
+        "uiNotify"
       ]
     ]
   },
@@ -647,7 +768,7 @@
     "group": "ui_grp_coffee_ctl",
     "name": "Stop",
     "label": "DỪNG KHẨN CẤP (STOP)",
-    "order": 3,
+    "order": 5,
     "width": 6,
     "height": 2,
     "emulateClick": false,
@@ -696,7 +817,7 @@
     "group": "ui_grp_coffee_ctl",
     "name": "Tare",
     "label": "TRỪ BÌ CÂN (TARE)",
-    "order": 4,
+    "order": 6,
     "width": 6,
     "height": 1,
     "emulateClick": false,

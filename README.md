@@ -37,7 +37,7 @@ Lấy cảm hứng từ các cân cà phê thông minh đắt đỏ (như Acaia 
    - **Stage 3 – Drawdown & Alert (Chờ nhỏ giọt & Báo hiệu):** Đếm ngược thời gian rút nước của phin và hiển thị trực tiếp lên Dashboard; LED chớp chậm khi ly cà phê đã nhỏ giọt xong.
 3. **Giám sát nhiệt độ nước:** Đọc nhiệt độ bình nước qua cảm biến **DS18B20**; cảnh báo trên Dashboard nếu nước nằm ngoài $88^\circ\text{C} - 95^\circ\text{C}$ hoặc mất cảm biến. Mặc định chỉ cảnh báo để còn test bằng nước nguội; đặt `REQUIRE_TEMP_OK 1` trong `include/config.h` để máy từ chối START khi nước chưa đạt.
 4. **Điều khiển & Giám sát qua MQTT + Node-RED Dashboard 2.0:**
-   - Chọn cấu hình pha tối ưu cho Phin nhôm nhỏ: *Phin Đậm / Sữa Đá (`1:4`, 88 g nước)*, *Phin Đen Đá (`1:4.5`, 90 g nước)*, *Phin Đen Nóng Dịu (`1:6`, 108 g nước)*.
+   - Chọn công thức cho phin nhôm nhỏ: *Phin Đậm / Sữa Đá (`1:4`)*, *Phin Đen Đá (`1:4.5`)*, *Phin Đen Nóng Dịu (`1:6`)*, rồi nhập **lượng bột** (8–30 g, mặc định 14 g). Dashboard tự tính nước ủ và tổng nước, ví dụ 14 g bột ở tỷ lệ `1:4` là 18 g nước ủ và 56 g tổng.
    - Đồ thị thời gian thực hiển thị song song **Tổng khối lượng nước (g)** và **Tốc độ rót (g/s)**.
 5. **An toàn:** ngắt bơm khi 15 s không thấy khối lượng tăng (hết nước), khi mất tín hiệu cân quá 1 s, khi ly/phin bị nhấc (tụt > 20 g), khi vượt mức nước của giai đoạn +10 g hoặc vượt trần **130 g**, khi bấm nút **STOP** / gửi lệnh `STOP`. Chip treo quá 2 s thì watchdog khởi động lại và relay nhả. START gửi trong lúc đang pha bị bỏ qua.
 6. **Không phụ thuộc mạng khi đang pha:** Wi-Fi/MQTT chạy ở task riêng, mất mạng giữa chừng thì cân, nút STOP và việc ngắt bơm vẫn hoạt động bình thường.
