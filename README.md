@@ -52,7 +52,9 @@ Lấy cảm hứng từ các cân cà phê thông minh đắt đỏ (như Acaia 
 9. **Không phụ thuộc mạng khi đang pha:** Wi-Fi/MQTT chạy ở task riêng, mất mạng giữa chừng thì cân, nút STOP và việc ngắt bơm vẫn hoạt động.
 
 ### Chống treo và chống nhiễu từ bơm
-Mô-tơ bơm phát nhiễu điện, và chip từng treo giữa một mẻ pha thật. Firmware xử lý ở ba lớp:
+Chip từng treo giữa mẻ pha thật. Một nguyên nhân đã tái hiện được trên board nằm ở phần mềm: với `Serial.setTxTimeoutMs(0)`, core Arduino 2.0.17 chờ vô tận khi bộ đệm log USB đầy mà cổng COM đã mở rồi đóng lại, nên board mất kết nối hoặc bị watchdog khởi động lại. Đặt 5 ms thì gửi 200 lệnh liên tiếp không còn treo.
+
+Mô-tơ bơm cũng phát nhiễu điện vào dây cảm biến. Firmware xử lý ở ba lớp:
 
 - **Giảm khả năng treo:** trong 100 ms sau khi relay đóng/cắt, máy không đọc cân và cảm biến nhiệt; servo chờ 400 ms rồi mới quay để không khởi động cùng lúc với bơm. Trước khi đọc HX711, firmware kiểm tra chân DT giữ mức LOW thật, vì `HX711::read()` chờ không giới hạn nếu DT chỉ chớp LOW do nhiễu.
 - **Dừng an toàn khi treo:** quá 2 giây không phản hồi thì watchdog khởi động lại chip và relay nhả, bơm tắt.
