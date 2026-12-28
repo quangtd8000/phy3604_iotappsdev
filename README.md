@@ -39,7 +39,7 @@ Lấy cảm hứng từ các cân cà phê thông minh đắt đỏ (như Acaia 
 4. **Điều khiển & Giám sát qua MQTT + Node-RED Dashboard 2.0:**
    - Chọn công thức cho phin nhôm nhỏ: *Phin Đậm / Sữa Đá (`1:4`)*, *Phin Đen Đá (`1:4.5`)*, *Phin Đen Nóng Dịu (`1:6`)*, rồi nhập **lượng bột** (8–30 g, mặc định 14 g). Dashboard tự tính nước ủ và tổng nước, ví dụ 14 g bột ở tỷ lệ `1:4` là 18 g nước ủ và 56 g tổng.
    - Đồ thị thời gian thực hiển thị song song **Tổng khối lượng nước (g)** và **Tốc độ rót (g/s)**.
-5. **An toàn:** ngắt bơm khi 15 s không thấy khối lượng tăng (hết nước), khi mất tín hiệu cân quá 1 s, khi ly/phin bị nhấc (tụt > 20 g), khi vượt mức nước của giai đoạn +10 g hoặc vượt trần **130 g**, khi bấm nút **STOP** / gửi lệnh `STOP`. Chip treo quá 2 s thì watchdog khởi động lại và relay nhả. START gửi trong lúc đang pha bị bỏ qua.
+5. **An toàn:** ngắt bơm khi 15 s không thấy khối lượng tăng (hết nước), khi mất tín hiệu cân quá 1 s, khi ly/phin bị nhấc (tụt > 20 g), khi vượt mức nước của giai đoạn +10 g hoặc vượt trần **130 g**, khi bấm nút **STOP** / gửi lệnh `STOP`. Chip treo quá 2 s thì watchdog khởi động lại và relay nhả; nếu số cân vẫn khớp với lúc treo, máy chờ 3 s rồi **pha tiếp mẻ dở** (tối đa 3 lần mỗi mẻ), còn mất điện, bấm reset hoặc ly bị đụng vào thì không. START gửi trong lúc đang pha bị bỏ qua.
 6. **Không phụ thuộc mạng khi đang pha:** Wi-Fi/MQTT chạy ở task riêng, mất mạng giữa chừng thì cân, nút STOP và việc ngắt bơm vẫn hoạt động bình thường.
 
 ---
@@ -214,6 +214,7 @@ Mở `pio device monitor` (115200 baud), gõ `HELP`. Các lệnh:
 | `CAL <gam>` / `CAL RESET` | Hiệu chuẩn cân và lưu vào flash / về hệ số mặc định |
 | `PUMP <giây>` | Bật relay bơm, tối đa 10 giây, `STOP` để dừng |
 | `SERVO <độ>` | Quay servo tới góc 0–180 |
+| `HANG` | Giả lập chip treo (bơm tắt) để thử watchdog và pha tiếp |
 | `START` / `STOP` | Pha với công thức gần nhất / dừng ngay |
 
 **Lần chạy đầu với nước nguội:** `STATUS` (cân và nhiệt độ phải OK) → `PUMP 3` khi vòi hứng ra cốc riêng → đặt ly và phin không có bột lên cân → `START`, để tay sẵn ở nút STOP.

@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdarg>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -98,5 +99,7 @@ inline void vTaskDelay(int) {}
 inline int xTaskCreate(void (*)(void*), const char*, int, void*, int, TaskHandle_t*) { return 1; }
 
 enum esp_reset_reason_t { ESP_RST_POWERON = 1, ESP_RST_PANIC = 4, ESP_RST_INT_WDT, ESP_RST_TASK_WDT, ESP_RST_WDT, ESP_RST_BROWNOUT = 9 };
-inline esp_reset_reason_t esp_reset_reason() { return ESP_RST_POWERON; }
+extern esp_reset_reason_t g_resetReason;
+inline esp_reset_reason_t esp_reset_reason() { return g_resetReason; }
+#define RTC_NOINIT_ATTR
 inline void enableLoopWDT() {}

@@ -59,6 +59,14 @@
 
 // Chip treo (nhiễu mô-tơ) quá số giây này thì tự khởi động lại và nhả relay
 #define WATCHDOG_S 2
+// Sau đó pha tiếp mẻ dở nếu số cân vẫn khớp với lúc treo. Mất điện hẳn hoặc bấm reset thì không pha tiếp.
+#define RESUME_MAX       3       // số lần pha tiếp tối đa trong một mẻ
+#define RESUME_SETTLE_MS 3000    // chờ cân ổn định trước khi so số
+#define RESUME_DROP_G    5.0f    // nhẹ hơn lúc treo quá mức này -> ly/phin đã bị đụng vào
+#define RESUME_GAIN_G    10.0f   // nặng hơn: nước còn chảy trong lúc chip treo
+// Lúc relay vừa đóng/cắt là lúc nhiễu mạnh nhất: tạm không đọc cảm biến, không quay servo
+#define PUMP_QUIET_MS       100
+#define SERVO_AFTER_PUMP_MS 400
 
 // ---- Loadcell 5kg + HX711 ----
 // Đã hiệu chuẩn trên loadcell 5kg thật với vật chuẩn 205.3g (delta ~77408). Muốn chỉnh lại: gõ CAL <gam> qua
@@ -100,5 +108,6 @@
 // ---- Nhiệt độ nước (bù hao nhiệt 2-4°C qua ống silicone & phin nhôm) ----
 #define TEMP_MIN_C 88.0f
 #define TEMP_MAX_C 95.0f
+#define TEMP_HOLD_MS 6000        // lỗi đọc ngắn hơn mức này (nhiễu bơm) thì giữ số cũ, lâu hơn thì báo mất cảm biến
 // 0 = chỉ cảnh báo trên Dashboard (cần khi test bằng nước nguội); 1 = từ chối START khi nước ngoài khoảng trên
 #define REQUIRE_TEMP_OK 0

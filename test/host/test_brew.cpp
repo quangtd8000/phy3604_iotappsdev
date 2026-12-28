@@ -11,6 +11,7 @@ HostSerial Serial;
 HostEsp ESP;
 HostWiFi WiFi;
 float g_waterC = 91.5f;
+esp_reset_reason_t g_resetReason = ESP_RST_POWERON;
 
 // ---- Mô hình vật lý: relay -> bơm có quán tính -> nước rơi trễ 200 ms -> cân 10 SPS có nhiễu ----
 float plantMaxFlow, plantFlow, waterG, extraG;
@@ -54,6 +55,19 @@ void reset(float flow = 3.0f) {
   plantMaxFlow = flow; plantFlow = waterG = 0; extraG = 350; falling.clear();
   hxConnected = true; tankEmpty = false; g_waterC = 91.5f;
   run(1500); relayCloses = 0; Serial.out.clear();
+}
+// Chip treo hangMs với relay giữ nguyên, rồi khởi động lại: biến thường về mặc định, chỉ `saved` còn
+void crash(esp_reset_reason_t why, uint32_t hangMs = 2000) {
+  hostTick(hangMs);
+  g_pin[PIN_PUMP] = LOW;
+  hostTick(500);
+  state = ST_IDLE; recipe = Recipe(); pumpOn = pulsing = scaleSeen = false; lastMessage = "Ready";
+  weightG = weightEma = peakG = flowGps = 0; scaleOffset = 0; tareLeft = 0;
+  stateStartMs = brewStartMs = lastProgressMs = resumes = resumeAtMs = pumpEdgeMs = 0;
+  resetFlowHistory();
+  g_resetReason = why;
+  setup();
+  g_resetReason = ESP_RST_POWERON;
 }
 const char* START88 = R"({"action":"START_BREW","recipe_name":"Phin_Sua_Da","coffee_dose_g":22,"ratio":4,"bloom_water_g":28,"bloom_time_s":40,"drawdown_time_s":240})";
 const char* START108 = R"({"action":"START_BREW","recipe_name":"Phin_Den_Nong","coffee_dose_g":18,"ratio":6,"bloom_water_g":25,"bloom_time_s":40,"drawdown_time_s":270})";
@@ -126,8 +140,35 @@ void tests() {
   serial("PUMP 5"); press(PIN_BTN_STOP); CHECK(!pumpPin());
   serial("PUMP 10"); serial("START"); CHECK(state == ST_TARING); CHECK(!pumpPin());
 
+  printf("Chip treo giữa mẻ thì pha tiếp\n");
+  for (State at : {ST_BLOOM_POUR, ST_BLOOM_REST, ST_POURING}) for (uint32_t extra : {300u, 4000u}) {
+    reset(2); mqttCmd(START88); CHECK(runUntil(at, 120000)); run(extra);
+    if (state != at) continue;
+    crash(ESP_RST_TASK_WDT); CHECK(state == at); CHECK(!pumpPin()); run(2000); CHECK(!pumpPin());
+    CHECK(runUntil(ST_DRAWDOWN, 250000)); run(1500);
+    printf("  treo ở %s: tổng = %.1f/88 g\n", STATE_NAMES[at], waterG);
+    CHECK(fabsf(waterG - 88) < 3); CHECK(resumes == 1); CHECK(runUntil(ST_DONE, 250000));
+  }
+  reset(2); mqttCmd(START88); runUntil(ST_BLOOM_REST, 60000); run(35000); crash(ESP_RST_INT_WDT); run(3500); CHECK(state == ST_BLOOM_REST); CHECK(runUntil(ST_POURING, 5000));
+  reset(2); mqttCmd(START88); runUntil(ST_DRAWDOWN, 200000); run(60000); crash(ESP_RST_TASK_WDT); extraG = 0; run(4000); CHECK(state == ST_DRAWDOWN); CHECK(runUntil(ST_DONE, 180000)); CHECK(!pumpPin());
+
+  printf("Không pha tiếp khi không an toàn\n");
+  auto pouring = [] { reset(2); mqttCmd(START88); runUntil(ST_POURING, 120000); run(4000); };
+  pouring(); crash(ESP_RST_POWERON); CHECK(state == ST_IDLE); run(5000); CHECK(!pumpPin()); CHECK(state == ST_IDLE);
+  pouring(); crash(ESP_RST_TASK_WDT); extraG = 0; run(4000); CHECK(state == ST_ERROR); CHECK(!pumpPin());        // nhấc ly
+  pouring(); crash(ESP_RST_TASK_WDT); extraG += 30; run(4000); CHECK(state == ST_ERROR); CHECK(!pumpPin());      // đặt thêm vật
+  pouring(); hxConnected = false; crash(ESP_RST_TASK_WDT); run(4000); CHECK(state == ST_ERROR); CHECK(!pumpPin());
+  pouring(); saved.weightG += 1; crash(ESP_RST_TASK_WDT); CHECK(state == ST_IDLE); run(4000); CHECK(!pumpPin());  // bản lưu hỏng
+  pouring(); mqttCmd(R"({"action":"STOP"})"); crash(ESP_RST_TASK_WDT); CHECK(state == ST_IDLE); run(4000); CHECK(!pumpPin());
+  pouring(); crash(ESP_RST_TASK_WDT); run(1000); press(PIN_BTN_STOP); CHECK(state == ST_IDLE); run(5000); CHECK(!pumpPin());  // STOP lúc đang chờ
+  pouring(); crash(ESP_RST_TASK_WDT); run(1000); mqttCmd(START108); CHECK(state == ST_POURING); CHECK(fabsf(recipe.targetG() - 88) < 0.01f);
+  pouring(); for (int i = 0; i < RESUME_MAX; i++) { crash(ESP_RST_TASK_WDT, 100); CHECK(state == ST_POURING); }
+  crash(ESP_RST_TASK_WDT, 100); CHECK(state == ST_ERROR); run(5000); CHECK(!pumpPin());
+
   printf("Mất cảm biến nhiệt độ\n");
-  g_waterC = DEVICE_DISCONNECTED_C; run(3000); CHECK(std::isnan(waterTempC));
+  reset(); run(3000); CHECK(waterTempC > 90);
+  g_waterC = DEVICE_DISCONNECTED_C; run(3000); CHECK(waterTempC > 90); CHECK(tempFails > 0);
+  run(6000); CHECK(std::isnan(waterTempC));
 }
 #endif
 

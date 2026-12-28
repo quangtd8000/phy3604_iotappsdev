@@ -65,6 +65,14 @@
 
 // Chip treo (nhiễu mô-tơ) quá số giây này thì tự khởi động lại và nhả relay
 #define WATCHDOG_S 2
+// Sau đó pha tiếp mẻ dở nếu số cân vẫn khớp với lúc treo. Mất điện hẳn hoặc bấm reset thì không pha tiếp.
+#define RESUME_MAX       3       // số lần pha tiếp tối đa trong một mẻ
+#define RESUME_SETTLE_MS 3000    // chờ cân ổn định trước khi so số
+#define RESUME_DROP_G    5.0f    // nhẹ hơn lúc treo quá mức này -> ly/phin đã bị đụng vào
+#define RESUME_GAIN_G    10.0f   // nặng hơn: nước còn chảy trong lúc chip treo
+// Lúc relay vừa đóng/cắt là lúc nhiễu mạnh nhất: tạm không đọc cảm biến, không quay servo
+#define PUMP_QUIET_MS       100
+#define SERVO_AFTER_PUMP_MS 400
 
 // ---- Loadcell 5kg + HX711 ----
 // Đã hiệu chuẩn trên loadcell 5kg thật với vật chuẩn 205.3g (delta ~77408). Muốn chỉnh lại: gõ CAL <gam> qua
@@ -106,6 +114,7 @@
 // ---- Nhiệt độ nước (bù hao nhiệt 2-4°C qua ống silicone & phin nhôm) ----
 #define TEMP_MIN_C 88.0f
 #define TEMP_MAX_C 95.0f
+#define TEMP_HOLD_MS 6000        // lỗi đọc ngắn hơn mức này (nhiễu bơm) thì giữ số cũ, lâu hơn thì báo mất cảm biến
 // 0 = chỉ cảnh báo trên Dashboard (cần khi test bằng nước nguội); 1 = từ chối START khi nước ngoài khoảng trên
 #define REQUIRE_TEMP_OK 0
 
@@ -205,6 +214,27 @@ bool pulsing = false;
 uint32_t pulseMs = 0, pulseEdgeMs = 0;
 float pumpFlowGps = PUMP_FLOW_GUESS_GPS;  // lưu lượng đo được khi bơm chạy liên tục
 uint32_t pumpOnSinceMs = 0;
+uint32_t pumpEdgeMs = 0;  // lần đóng/cắt relay gần nhất
+uint32_t tempFails = 0;   // số lần đọc DS18B20 hỏng từ khi khởi động, để đo mức nhiễu
+
+// Mẻ đang pha, giữ trong RAM RTC nên còn nguyên khi watchdog khởi động lại chip (mất điện thì mất).
+// Không được có giá trị khởi tạo, nếu không chip sẽ xoá nó lúc khởi động.
+struct BrewSave {
+  uint32_t magic;
+  char name[32];
+  float doseG, ratio, bloomG;
+  uint32_t bloomS, drawdownS;
+  uint32_t state, stateMs, brewMs, resumes;
+  int32_t scaleOffset;
+  float weightG;
+  uint32_t sum;
+};
+RTC_NOINIT_ATTR BrewSave saved;
+#define SAVE_MAGIC 0x50484E31
+uint32_t resumes = 0;       // số lần mẻ này đã pha tiếp sau khi treo
+uint32_t resumeAtMs = 0;    // != 0: đang chờ cân ổn định để pha tiếp
+float resumeWeightG = 0;
+int bootReason = 0;
 
 #if SIMULATION_MODE
 // Mô hình vật lý đơn giản của bơm: lưu lượng bám theo relay với quán tính bậc nhất
@@ -215,6 +245,7 @@ uint32_t simLastMs = 0;
 // ===================== Tiện ích =====================
 void setPump(bool on) {
   if (on && !pumpOn) pumpOnSinceMs = millis();
+  if (on != pumpOn) pumpEdgeMs = millis();
   pumpOn = on;
   digitalWrite(PIN_PUMP, on == (bool)PUMP_RELAY_ACTIVE_HIGH ? HIGH : LOW);
 }
@@ -232,12 +263,15 @@ void updateLed() {
   digitalWrite(PIN_LED, on ? HIGH : LOW);
 }
 
+bool pumpJustSwitched(uint32_t ms) { return pumpEdgeMs != 0 && millis() - pumpEdgeMs < ms; }
+
 void setState(State s, const char* msg = nullptr) {
   state = s;
   stateStartMs = millis();
   lastProgressMs = millis();
   lastProgressG = weightG;
   pumpTestUntilMs = 0;
+  resumeAtMs = 0;
   if (msg) lastMessage = msg;
   Serial.printf("[STATE] %s - %s\n", STATE_NAMES[s], lastMessage.c_str());
 }
@@ -298,7 +332,7 @@ void readWeight() {
   lastScaleMs = lastRead;
   scaleSeen = true;
 #else
-  if (!scale.is_ready()) return;
+  if (pumpJustSwitched(PUMP_QUIET_MS) || !scale.is_ready()) return;
   long counts = scale.read();
   if (counts >= 8388607L || counts <= -8388608L) return;  // ADC bão hoà: đứt dây hoặc quá tải
   lastScaleMs = millis();
@@ -338,14 +372,22 @@ void updateFlow() {
 
 void updateTemperature() {
   static uint32_t lastReq = 0;
+  static uint32_t lastGood = 0;
   static bool waiting = false;
+  if (pumpJustSwitched(PUMP_QUIET_MS)) return;
   if (!waiting && millis() - lastReq > 1000) {
     ds18.requestTemperatures();
     lastReq = millis();
     waiting = true;
   } else if (waiting && millis() - lastReq > 800) {
     float t = ds18.getTempCByIndex(0);
-    waterTempC = (t == DEVICE_DISCONNECTED_C) ? NAN : t;  // mất cảm biến thì không giữ số cũ
+    if (t != DEVICE_DISCONNECTED_C) {
+      waterTempC = t;
+      lastGood = millis();
+    } else {
+      tempFails++;
+      if (millis() - lastGood > TEMP_HOLD_MS) waterTempC = NAN;  // mất cảm biến thật thì không giữ số cũ
+    }
     waiting = false;
   }
 }
@@ -406,12 +448,95 @@ void sweepServo(bool active) {
     return;
   }
   wasActive = true;
-  if (millis() - last < SERVO_STEP_MS) return;
+  if (millis() - last < SERVO_STEP_MS || pumpJustSwitched(SERVO_AFTER_PUMP_MS)) return;
   last = millis();
   servoAngle += servoDir * 2;
   if (servoAngle >= SERVO_MAX_DEG) { servoAngle = SERVO_MAX_DEG; servoDir = -1; }
   if (servoAngle <= SERVO_MIN_DEG) { servoAngle = SERVO_MIN_DEG; servoDir = 1; }
   nozzleServo.write(servoAngle);
+}
+
+// ===================== Pha tiếp sau khi chip treo =====================
+uint32_t saveSum(const BrewSave& s) {
+  uint32_t h = 2166136261u;  // FNV-1a
+  const uint8_t* p = (const uint8_t*)&s;
+  for (size_t i = 0; i < offsetof(BrewSave, sum); i++) h = (h ^ p[i]) * 16777619u;
+  return h;
+}
+
+// Gọi mỗi vòng loop. Chỉ mẻ đã qua bước trừ bì mới pha tiếp được.
+void saveBrew() {
+  if (resumeAtMs != 0) return;  // giữ nguyên bản lưu cho đến khi kiểm tra xong số cân
+  if (!isBrewing() || state == ST_TARING) { saved.magic = 0; return; }
+  BrewSave s;
+  memset(&s, 0, sizeof(s));
+  s.magic = SAVE_MAGIC;
+  strlcpy(s.name, recipe.name, sizeof(s.name));
+  s.doseG = recipe.doseG;
+  s.ratio = recipe.ratio;
+  s.bloomG = recipe.bloomG;
+  s.bloomS = recipe.bloomS;
+  s.drawdownS = recipe.drawdownS;
+  s.state = state;
+  s.stateMs = millis() - stateStartMs;
+  s.brewMs = millis() - brewStartMs;
+  s.resumes = resumes;
+  s.scaleOffset = scaleOffset;
+  s.weightG = weightG;
+  s.sum = saveSum(s);
+  saved = s;
+}
+
+// Lúc khởi động: nạp lại mẻ dở. Bơm vẫn tắt cho đến khi checkResume() xác nhận số cân.
+void restoreBrew() {
+  BrewSave s = saved;
+  saved.magic = 0;
+  if (s.magic != SAVE_MAGIC || s.sum != saveSum(s)) return;
+  if (s.state < ST_BLOOM_POUR || s.state > ST_DRAWDOWN) return;
+  if (s.resumes >= RESUME_MAX) {
+    failBrew("Loi: chip treo qua nhieu lan trong mot me, kiem tra day bom");
+    return;
+  }
+  strlcpy(recipe.name, s.name, sizeof(recipe.name));
+  recipe.doseG = s.doseG;
+  recipe.ratio = s.ratio;
+  recipe.bloomG = s.bloomG;
+  recipe.bloomS = s.bloomS;
+  recipe.drawdownS = s.drawdownS;
+  resumes = s.resumes + 1;
+  s.resumes = resumes;  // treo tiếp ngay lúc khởi động thì vẫn được đếm
+  s.sum = saveSum(s);
+  saved = s;
+  setState((State)s.state, "Chip vua bi treo, dang kiem tra can de pha tiep");
+  stateStartMs = millis() - s.stateMs;
+  brewStartMs = millis() - s.brewMs;
+  tareLeft = 0;  // giữ điểm 0 cũ, trừ bì lại sẽ mất số nước đã rót
+  scaleOffset = s.scaleOffset;
+  resumeWeightG = weightEma = weightG = peakG = s.weightG;
+  resumeAtMs = millis() + RESUME_SETTLE_MS;
+}
+
+// Trả về true khi còn phải chờ (bơm tắt)
+bool checkResume() {
+  if (resumeAtMs == 0) return false;
+  setPump(false);
+  if ((int32_t)(resumeAtMs - millis()) > 0) return true;
+  resumeAtMs = 0;
+  if (state != ST_DRAWDOWN) {
+    if (!scaleOk()) { failBrew("Loi: chip treo, khong pha tiep vi mat tin hieu can"); return false; }
+    if (weightG < resumeWeightG - RESUME_DROP_G || weightG > resumeWeightG + RESUME_GAIN_G) {
+      failBrew("Loi: chip treo, khong pha tiep vi so can da thay doi");
+      return false;
+    }
+  }
+  peakG = weightG;
+  resetFlowHistory();
+  lastProgressG = weightG;
+  lastProgressMs = millis();
+  lastMessage = "Da pha tiep sau khi chip treo (lan " + String(resumes) + ")";
+  Serial.printf("[RESUME] %s\n", lastMessage.c_str());
+  if (state == ST_BLOOM_POUR || state == ST_POURING) startPump();
+  return false;
 }
 
 // ===================== State machine =====================
@@ -440,6 +565,7 @@ bool startBrew(const Recipe& r) {
     return false;
   }
   recipe = r;
+  resumes = 0;
   setPump(false);
   tareScale();
   resetFlowHistory();
@@ -450,6 +576,7 @@ bool startBrew(const Recipe& r) {
 
 void runStateMachine() {
   const float target = recipe.targetG();
+  if (checkResume()) { updateLed(); return; }
   if (state == ST_BLOOM_POUR || state == ST_BLOOM_REST || state == ST_POURING) {
     const char* fault = checkPourFault((state == ST_POURING ? target : recipe.bloomG) + OVERSHOOT_LIMIT_G);
     if (fault) { failBrew(fault); sweepServo(false); updateLed(); return; }
@@ -722,6 +849,9 @@ void publishTelemetry() {
   doc["cal_factor"] = roundf(calFactor * 100) / 100;
   doc["cal_seq"] = calSeq;
   doc["pump_on"] = pumpOn;
+  doc["boot"] = bootReason;
+  doc["resumes"] = resumes;
+  doc["temp_fails"] = tempFails;
   doc["message"] = lastMessage;
 
   static TelemetryMsg msg;
@@ -777,6 +907,7 @@ void printHelp() {
   Serial.println("  CAL RESET          ve he so mac dinh trong config.h");
   Serial.println("  PUMP <giay>        bat relay bom, mac dinh 2, toi da 10 giay");
   Serial.println("  SERVO <do>         quay thu servo, 0-180");
+  Serial.println("  HANG               gia lap chip treo de thu pha tiep");
 }
 
 void runSerialCommand(char* line) {
@@ -788,8 +919,13 @@ void runSerialCommand(char* line) {
   if (strcmp(cmd, "STOP") == 0) { abortBrew("Da dung qua Serial"); return; }
   if (strcmp(cmd, "STATUS") == 0) { printStatus(); return; }
   if (strcmp(cmd, "HELP") == 0) { printHelp(); return; }
+  if (strcmp(cmd, "HANG") == 0) {  // giả lập chip treo giữa mẻ để thử watchdog và pha tiếp
+    Serial.println("[TEST] Treo chip, watchdog se khoi dong lai");
+    setPump(false);
+    while (true) {}
+  }
   // Các lệnh còn lại không được chen vào mẻ đang pha
-  if (isBrewing()) { Serial.println("[SERIAL] Dang pha, chi nhan STOP va STATUS"); return; }
+  if (isBrewing()) { Serial.println("[SERIAL] Dang pha, chi nhan STOP, STATUS, HANG"); return; }
 
   if (strcmp(cmd, "START") == 0) {
     startBrew(recipe);
@@ -880,7 +1016,10 @@ void setup() {
   if (why == ESP_RST_TASK_WDT || why == ESP_RST_INT_WDT || why == ESP_RST_WDT) lastMessage = "Chip vua bi treo va tu khoi dong lai (nhieu tu bom?)";
   else if (why == ESP_RST_BROWNOUT) lastMessage = "Chip vua khoi dong lai do sut ap nguon";
   else if (why == ESP_RST_PANIC) lastMessage = "Chip vua khoi dong lai do loi phan mem";
+  bootReason = (int)why;
   Serial.printf("[BOOT] reset_reason=%d - %s\n", (int)why, lastMessage.c_str());
+  if (why == ESP_RST_TASK_WDT || why == ESP_RST_INT_WDT || why == ESP_RST_WDT || why == ESP_RST_PANIC || why == ESP_RST_BROWNOUT) restoreBrew();
+  else saved.magic = 0;  // cấp điện lại hoặc bấm reset: người dùng muốn bắt đầu lại
 
   Serial.println("PHY3640 IoT Gravimetric Coffee Brewer (ESP32-C3-Zero) - ready");
   Serial.println("-> Bam START tren Node-RED Dashboard (hoac go START vao Serial Monitor) de pha!");
@@ -899,6 +1038,7 @@ void loop() {
   handleSerial();
   handleButtons();  // đọc sau cùng để nút STOP thắng mọi lệnh khác
   runStateMachine();
+  saveBrew();
   publishTelemetry();
   delay(10);  // nhường CPU cho Wi-Fi/TCP stack & giúp Wokwi mô phỏng đạt ~100% tốc độ
 }
