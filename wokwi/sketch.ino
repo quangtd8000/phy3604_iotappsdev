@@ -333,6 +333,11 @@ void readWeight() {
   scaleSeen = true;
 #else
   if (pumpJustSwitched(PUMP_QUIET_MS) || !scale.is_ready()) return;
+  // scale.read() chờ không giới hạn nếu DT chỉ chớp LOW vì nhiễu, nên phải chắc DT giữ LOW thật rồi mới đọc
+  for (int i = 0; i < 3; i++) {
+    delayMicroseconds(10);
+    if (!scale.is_ready()) return;
+  }
   long counts = scale.read();
   if (counts >= 8388607L || counts <= -8388608L) return;  // ADC bão hoà: đứt dây hoặc quá tải
   lastScaleMs = millis();

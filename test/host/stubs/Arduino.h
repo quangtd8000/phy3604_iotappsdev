@@ -45,6 +45,7 @@ extern int g_pin[32];
 void hostTick(uint32_t ms);  // tiến thời gian + mô hình vật lý
 inline uint32_t millis() { return g_ms; }
 inline void delay(uint32_t ms) { hostTick(ms); }
+inline void delayMicroseconds(uint32_t) {}
 inline void pinMode(int, int) {}
 inline void digitalWrite(int p, int v) { g_pin[p] = v; }
 inline int digitalRead(int p) { return g_pin[p]; }

@@ -32,8 +32,12 @@ void hostTick(uint32_t ms) {
     if (falling.size() > 200) { waterG += falling.front(); falling.pop_front(); }
   }
 }
-bool HX711::is_ready() { return hxConnected && g_ms - hxLast >= 100; }
+bool hxGlitch;            // nhiễu kéo DT xuống LOW chớp nhoáng
+uint32_t blockedReads;    // số lần read() bị gọi khi HX711 chưa sẵn sàng (trên chip thật sẽ đứng chờ)
+bool hxReady() { return hxConnected && g_ms - hxLast >= 100; }
+bool HX711::is_ready() { return hxReady() || (hxGlitch && rand() % 10 == 0); }
 long HX711::read() {
+  if (!hxReady()) blockedReads++;
   hxLast = g_ms;
   return RAW_ZERO + (long)((waterG + extraG + 0.25f * (rand() % 201 - 100) / 100.0f) * 377.05f);
 }
@@ -164,6 +168,11 @@ void tests() {
   pouring(); crash(ESP_RST_TASK_WDT); run(1000); mqttCmd(START108); CHECK(state == ST_POURING); CHECK(fabsf(recipe.targetG() - 88) < 0.01f);
   pouring(); for (int i = 0; i < RESUME_MAX; i++) { crash(ESP_RST_TASK_WDT, 100); CHECK(state == ST_POURING); }
   crash(ESP_RST_TASK_WDT, 100); CHECK(state == ST_ERROR); run(5000); CHECK(!pumpPin());
+
+  printf("Nhiễu trên dây DT của HX711 không làm đứng vòng lặp\n");
+  reset(2); hxGlitch = true; blockedReads = 0; mqttCmd(START88); CHECK(runUntil(ST_DRAWDOWN, 250000)); hxGlitch = false;
+  printf("  %u lần đọc bị kẹt\n", blockedReads); CHECK(blockedReads <= 3);
+  reset(2); hxConnected = false; run(2000); hxGlitch = true; blockedReads = 0; run(3000); hxGlitch = false; CHECK(blockedReads <= 1);
 
   printf("Mất cảm biến nhiệt độ\n");
   reset(); run(3000); CHECK(waterTempC > 90);
