@@ -13,7 +13,7 @@
     <text x="558" y="235" text-anchor="end">(GPIO5 free)</text><text x="558" y="275" text-anchor="end">GPIO6</text>
     <text x="558" y="315" text-anchor="end">5V</text><text x="558" y="355" text-anchor="end">GND</text>
   </g>
-  <text x="460" y="455" text-anchor="middle" fill="#80cbc4" font-size="12">Free: GPIO20/21 (I2C/UART)</text>
+  <text x="460" y="455" text-anchor="middle" fill="#80cbc4" font-size="12">Free: GPIO5, GPIO20/21</text>
   <text x="460" y="475" text-anchor="middle" fill="#80cbc4" font-size="12">Reserved: GPIO10 (RGB), 18/19 (USB)</text>
 
   <!-- Left side -->
@@ -68,5 +68,5 @@
   <line x1="610" y1="395" x2="670" y2="395" stroke="#f9a825" stroke-width="2"/>
 
   <text x="460" y="535" text-anchor="middle" fill="#444" font-weight="bold">Two supplies: USB feeds ESP32, relay coil and servo. A separate 5V supply feeds only the pump.</text>
-  <text x="460" y="558" text-anchor="middle" fill="#666" font-size="13">Do NOT join the pump supply GND to the ESP32 GND: motor noise froze the chip until the relay isolated them.</text>
+  <text x="460" y="558" text-anchor="middle" fill="#666" font-size="13">Do NOT join the pump supply GND to the ESP32 GND: the relay keeps the noisy motor circuit isolated.</text>
 </svg>
