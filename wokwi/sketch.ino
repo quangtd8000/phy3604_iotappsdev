@@ -984,7 +984,9 @@ void setup() {
   // Không có máy tính đọc cổng USB thì bỏ log, không để Serial làm chậm vòng điều khiển bơm
   Serial.setTxBufferSize(2048);
   Serial.begin(115200);
-  Serial.setTxTimeoutMs(0);
+  // KHÔNG đặt 0: core 2.0.17 đếm lùi từ giá trị này, 0 thành vòng lặp vô tận khi bộ đệm đầy mà
+  // cổng USB vẫn cắm nhưng không ai đọc (đã mở rồi đóng Serial Monitor), làm watchdog khởi động lại giữa mẻ.
+  Serial.setTxTimeoutMs(5);
 #else
   Serial.begin(115200);
 #endif
